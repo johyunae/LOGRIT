@@ -874,6 +874,9 @@
 
         function renderItemCard(item, showDate = false, cumulativeSum = null, forceAlwaysShow = false) {
             const note = paymentAttribute(cleanText(item.note)); const supp = paymentAttribute(cleanText(item.supplier)); const dept = formatRouteLabel(item.departure); const arrv = formatRouteLabel(item.arrival);
+            const passenger = paymentAttribute(cleanText(item.passengerName));
+            const phone = paymentAttribute(cleanText(item.contactPhone));
+            const dial = String(item.contactPhone || '').replace(/[^0-9+]/g, '');
             const shouldHide = !forceAlwaysShow && !showAmounts;
             let priceDisplay = "";
             if (item.amount !== 0 && item.amount !== undefined && item.amount !== null) {
@@ -893,6 +896,8 @@
                     ${renderCardPayment(item)}
                     ${note ? `<p class="record-card-note font-black text-[17px] text-important leading-[1.15] mb-2">${note}</p>` : ''}
                     ${(dept || arrv) ? `<div class="record-card-route bg-sub p-3 rounded-xl mb-2 text-[15.5px] font-bold flex items-center gap-2 text-important border border-custom"><span>${dept || '..'}</span> <i data-lucide="arrow-right" class="w-4 h-4 opacity-80" style="color: var(--brand-color)"></i> <span>${arrv || '..'}</span></div>` : ''}
+                    ${passenger ? `<div class="text-important text-[14px] font-bold mb-1">${passenger}</div>` : ''}
+                    ${phone ? `<div class="text-important text-[14px] mb-1">${dial ? `<a href="tel:${dial}" onclick="event.stopPropagation()" class="inline-flex items-center gap-1"><i data-lucide="phone" class="w-4 h-4"></i>${phone}</a>` : phone}</div>` : ''}
                     <div class="record-card-foot flex justify-between items-end text-[15px] mt-1">
                         <span class="text-dim font-medium">${supp || ''} ${item.people > 0 ? '(인원:'+item.people+'명)' : ''}</span>
                         <b class="record-card-amount text-important text-[20px] font-black tracking-tighter">${priceDisplay}</b>
