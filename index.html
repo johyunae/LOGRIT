@@ -1675,15 +1675,22 @@
             if(timeIndex>=0 && /^(?:[01]?\d|2[0-3])(?:[:：][0-5]\d|\s*시(?:\s*[0-5]?\d\s*분)?)$/.test(lines[timeIndex])) {
                 let p=timeIndex+1;
                 while(p<lines.length && /^(mon|tue|wed|thu|fri|sat|sun)$/i.test(lines[p])) p++;
-                if(p<lines.length && /^\d{1,2}\s*(?:명|pax|persons?|people)?$/i.test(lines[p])) {if(!people)people=lines[p].match(/\d+/)[0];markIndex(p);p++;}
-                if(p<lines.length && /^(?:(?:mr|mrs|ms|miss|dr)\.?\s+)?[a-z가-힣][\w가-힣 .'-]*(?:\s*\+\s*\d+)?$/i.test(lines[p]) && !airportPattern.test(lines[p]) && !hotelPattern.test(lines[p]) && !isRequestLine(lines[p])) {
+                if(p<lines.length && /^\d{1,2}\s*(?:명|pax|persons?|people|family)?$/i.test(lines[p])) {if(!people)people=lines[p].match(/\d+/)[0];markIndex(p);p++;}
+                // A booking may put the passenger and party size on the same line.
+                if(p<lines.length && !name) {
+                    const combined=lines[p].match(/^([a-z가-힣][a-z가-힣 .'-]*?)\s*[,(/-]?\s*(\d{1,2})\s*(?:명|pax|persons?|people|family)\s*\)?$/i);
+                    if(combined && !airportPattern.test(combined[1]) && !hotelPattern.test(combined[1]) && !isRequestLine(combined[1])) {
+                        name=combined[1].trim();if(!people)people=combined[2];markIndex(p);p++;
+                    }
+                }
+                if(!name && p<lines.length && /^(?:(?:mr|mrs|ms|miss|dr)\.?\s+)?[a-z가-힣][\w가-힣 .'-]*(?:\s*\+\s*\d+)?$/i.test(lines[p]) && !airportPattern.test(lines[p]) && !hotelPattern.test(lines[p]) && !isRequestLine(lines[p])) {
                     name=lines[p].replace(/\s*\+\s*(\d+)$/,' +$1');markIndex(p);p++;
                 }
                 if(!departure && p<lines.length && !flightPattern.test(lines[p]) && !isRequestLine(lines[p])) {departure=lines[p];markIndex(p);p++;}
                 if(!arrival && p<lines.length && !flightPattern.test(lines[p]) && !isRequestLine(lines[p])) {arrival=lines[p];markIndex(p);}
             }
             if(!people) {
-                const i=lines.findIndex(v=>/^\d{1,2}\s*(?:명|pax|persons?|people)$/i.test(v));
+                const i=lines.findIndex(v=>/^\d{1,2}\s*(?:명|pax|persons?|people|family)$/i.test(v));
                 if(i>=0){people=lines[i].match(/\d+/)[0];markIndex(i);}
             }
             // 이름 뒤 +N은 동반 N명으로 해석하여 본인 포함 총 N+1명.
