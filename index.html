@@ -1643,9 +1643,9 @@
             const supplier=findLabel('거래처','거래처명','회사명','회사','업체','client','company','agency');
             let amount=findLabel('금액','매출','요금','amount','price','fare');
             if(amount) amount=amount.replace(/[^0-9-]/g,'');
-            const timePattern=/\b([01]?\d|2[0-3])[:：](\d{2})\b/;
+            const timePattern=/(?:^|\s)([01]?\d|2[0-3])(?:[:：]([0-5]\d)(?!\d)|\s*시(?:\s*([0-5]?\d)\s*분)?(?!\s*\d))/;
             const timeIndex=lines.findIndex(v=>timePattern.test(v));
-            if(!time && timeIndex>=0) { const m=lines[timeIndex].match(timePattern); time=m[1].padStart(2,'0')+':'+m[2]; }
+            if(!time && timeIndex>=0) { const m=lines[timeIndex].match(timePattern); time=m[1].padStart(2,'0')+':'+(m[2]||m[3]||'0').padStart(2,'0'); }
             else if(time) {const m=time.match(/([01]?\d|2[0-3])[:：]?(\d{2})/);if(m)time=m[1].padStart(2,'0')+':'+m[2];}
             if(timeIndex>=0) markIndex(timeIndex);
             const flightPattern=/\b(?:KE|OZ|TW|BX|LJ|7C|RS|ZE|JL|NH|CA|MU|CZ|VN|TG|SQ|CX|PR|CI|BR|KL)\s*[- ]?\s*\d{2,5}\b/i;
@@ -1672,10 +1672,10 @@
             const isRequestLine=v=>/안녕하세요|감사합니다|부탁|알려드|비행편은|\bplease\b|\bthank(?:s|\s+you)\b/i.test(v);
             // 예약 표: 날짜 / 요일 / 픽업시간 / 인원 / 손님 / 출발 / 도착 / 편명 / 항공시간.
             let name=findLabel('이름','성함','고객명','name','passenger');
-            if(timeIndex>=0 && /^(?:[01]?\d|2[0-3])[:：][0-5]\d$/.test(lines[timeIndex])) {
+            if(timeIndex>=0 && /^(?:[01]?\d|2[0-3])(?:[:：][0-5]\d|\s*시(?:\s*[0-5]?\d\s*분)?)$/.test(lines[timeIndex])) {
                 let p=timeIndex+1;
                 while(p<lines.length && /^(mon|tue|wed|thu|fri|sat|sun)$/i.test(lines[p])) p++;
-                if(!people && p<lines.length && /^\d{1,2}$/.test(lines[p])) {people=lines[p];markIndex(p);p++;}
+                if(p<lines.length && /^\d{1,2}\s*(?:명|pax|persons?|people)?$/i.test(lines[p])) {if(!people)people=lines[p].match(/\d+/)[0];markIndex(p);p++;}
                 if(p<lines.length && /^(?:(?:mr|mrs|ms|miss|dr)\.?\s+)?[a-z가-힣][\w가-힣 .'-]*(?:\s*\+\s*\d+)?$/i.test(lines[p]) && !airportPattern.test(lines[p]) && !hotelPattern.test(lines[p]) && !isRequestLine(lines[p])) {
                     name=lines[p].replace(/\s*\+\s*(\d+)$/,' +$1');markIndex(p);p++;
                 }
@@ -2095,7 +2095,7 @@
                         <div class="flex items-center justify-between gap-2">
                             <button type="button" id="f-payment-add" onclick="window.addPaymentCheck()" class="card-payment-status">＋ 확인 항목 추가 Add Checklist Item</button>
                         </div>
-                        <div class="record-input-hint"><textarea id="f-passenger-name" placeholder=" " aria-label="이름 Name" rows="3" class="input-field record-passenger-name leading-relaxed"></textarea><span aria-hidden="true">이름 <b class="hint-english">Name</b></span></div>
+                        <div class="record-input-hint"><textarea id="f-passenger-name" autocomplete="off" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation()" placeholder=" " aria-label="이름 Name" rows="3" class="input-field record-passenger-name leading-relaxed"></textarea><span aria-hidden="true">이름 <b class="hint-english">Name</b></span></div>
                         <div class="flex items-center gap-2" style="position:relative; isolation:isolate;">
                         <label class="record-input-hint flex-1"><input id="f-contact-phone" placeholder=" " aria-label="연락처 Contact" type="tel" class="input-field"><span aria-hidden="true">연락처 <b class="hint-english">Contact</b></span></label>
                             <button type="button" onclick="event.stopPropagation(); window.usePickupContact()" aria-label="휴대폰 연락처 열기 Open Contacts" title="연락처 Contacts" class="shrink-0 p-3 rounded-xl border border-custom"><i data-lucide="phone" aria-hidden="true"></i></button>
