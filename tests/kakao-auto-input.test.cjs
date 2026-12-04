@@ -84,3 +84,29 @@ test('Kakao: slash-separated payment instructions stay in the memo', () => {
     assert.equal(result['f-pickup-company'], '');
     assert.equal(result['f-note'], 'ABC / Cash Payment');
 });
+
+test('Kakao: company headcount and the next line with both passenger names fill separate fields', () => {
+    const groupRoute = '.12월 5일 13:20분\n.출~테스트호텔\n.도~김해국제선\n';
+    const result = runAutoInput(groupRoute + '.ABC 인원 2명\n.Kenji Tanaka & Min Lee\n.밴으로~');
+    assert.equal(result['f-pickup-company'], 'ABC');
+    assert.equal(result['f-passenger-name'], 'Kenji Tanaka & Min Lee');
+    assert.equal(result['f-people'], '2');
+    assert.equal(result['f-supplier'], '');
+    assert.equal(result['f-time'], '13:20');
+    assert.equal(result['f-departure'], '테스트호텔');
+    assert.equal(result['f-arrival'], '국제');
+    assert.equal(result['f-note'], '밴으로~');
+});
+
+test('Kakao: explicit passenger labels take priority and non-name lines remain notes', () => {
+    const labeled = runAutoInput(route + '.ABC 인원 2명\n.이름: Kenji Tanaka & Min Lee\n.카니발로~');
+    assert.equal(labeled['f-pickup-company'], 'ABC');
+    assert.equal(labeled['f-passenger-name'], 'Kenji Tanaka & Min Lee');
+    assert.equal(labeled['f-people'], '2');
+    assert.equal(labeled['f-note'], '카니발로~');
+    const missing = runAutoInput(route + '.ABC 인원 2명\n.현장결제');
+    assert.equal(missing['f-pickup-company'], 'ABC');
+    assert.equal(missing['f-passenger-name'], '');
+    assert.equal(missing['f-people'], '2');
+    assert.equal(missing['f-note'], '현장결제');
+});
