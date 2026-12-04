@@ -69,7 +69,10 @@
         const flightOK = /^(?:[A-Z][A-Z0-9]|[0-9][A-Z])\d{2,5}$/.test(flight) ? flight : '';
         const airport = value => /airport|공항|국제|국내/i.test(value);
         const timeMatch = (cells[2] || '').match(/^\s*([01]?\d|2[0-3])[:：]([0-5]\d)\s*$/);
-        const people = /^\d{1,3}$/.test(cells[3]) ? cells[3] : '';
+        const name = splitContact(cells[4]).text;
+        const extra = name.match(/\+\s*(\d{1,2})\s*$/);
+        const count = (cells[3] || '').match(/^\s*(\d{1,3})\s*(?:명|pax)?\s*$/i);
+        const people = count ? count[1] : name ? (extra ? String(Number(extra[1])+1) : '1') : '';
         return {
             date, sourceDate:cells[0], inferredYear:!explicitYear,
             time:timeMatch ? timeMatch[1].padStart(2,'0')+':'+timeMatch[2] : '', people,
