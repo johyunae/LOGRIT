@@ -54,3 +54,33 @@ test('Kakao: standard time, name and route order is still recognized', () => {
     assert.equal(result['f-departure'], '테스트빌리지 B');
     assert.equal(result['f-arrival'], '국제');
 });
+
+test('Kakao: company / passenger after routes goes into company and name, with default or explicit count', () => {
+    const airportPickup = '.12월 5일 10:50분\n.출~김해국제선(KE1403)\n.도~테스트빌리지\n';
+    for (const [line, name, count] of [
+        ['ABC / Kenji Tanaka', 'Kenji Tanaka', '1'],
+        ['ABC / Alex', 'Alex', '1'],
+        ['ABC／Kenji Tanaka', 'Kenji Tanaka', '1'],
+        ['ABC / Kenji Tanaka +2', 'Kenji Tanaka +2', '3'],
+        ["ABC / Kenji's 4 Family", 'Kenji', '4'],
+        ["인원: 6명\n.ABC / Kenji's 4 Family", 'Kenji', '6'],
+    ]) {
+        const result = runAutoInput(airportPickup + '.' + line + '\n.밴으로~');
+        assert.equal(result['f-pickup-company'], 'ABC', line);
+        assert.equal(result['f-passenger-name'], name, line);
+        assert.equal(result['f-people'], count, line);
+        assert.equal(result['f-supplier'], '', line);
+        assert.equal(result['f-note'], '밴으로~', line);
+        assert.equal(result['f-time'], '10:50', line);
+        assert.equal(result['f-departure'], 'KE1403', line);
+        assert.equal(result['f-arrival'], '테스트빌리지', line);
+    }
+});
+
+test('Kakao: slash-separated payment instructions stay in the memo', () => {
+    const result = runAutoInput(route + '.ABC / Cash Payment');
+    assert.equal(result['f-passenger-name'], '');
+    assert.equal(result['f-people'], '');
+    assert.equal(result['f-pickup-company'], '');
+    assert.equal(result['f-note'], 'ABC / Cash Payment');
+});
