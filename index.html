@@ -1648,7 +1648,7 @@
             if(!time && timeIndex>=0) { const m=lines[timeIndex].match(timePattern); time=m[1].padStart(2,'0')+':'+(m[2]||m[3]||'0').padStart(2,'0'); }
             else if(time) {const m=time.match(/([01]?\d|2[0-3])[:：]?(\d{2})/);if(m)time=m[1].padStart(2,'0')+':'+m[2];}
             if(timeIndex>=0) markIndex(timeIndex);
-            const flightPattern=/\b(?:KE|OZ|TW|BX|LJ|7C|RS|ZE|JL|NH|CA|MU|CZ|VN|TG|SQ|CX|PR|CI|BR|KL)\s*[- ]?\s*\d{2,5}\b/i;
+            const flightPattern=/\b(?:KE|OZ|TW|BX|LJ|7C|RS|ZE|JL|NH|CA|MU|CZ|VN|TG|SQ|CX|PR|CI|BR|KL|MH)\s*[- ]?\s*\d{2,5}\b/i;
             const airportPattern=/airport|공항|국제|국내/i;
             const hotelPattern=/hotel|호텔|noblesse|노블레스|deokpo|덕포/i;
             const flightIndex=lines.findIndex(v=>flightPattern.test(v));
@@ -1674,6 +1674,11 @@
             const cleanPassengerNames = (value) => value.split(/(\s*[&＆,]\s*|\s+and\s+)/i)
                 .map((part, i) => i % 2 ? part : stripPassengerHonorific(part)).join('');
             const readNamedParty = (line) => {
+                // An ampersand before "N Family" counts companions, not the named passenger.
+                const family = line.match(/^([a-z가-힣][a-z가-힣 .’'-]*?)\s*[&＆]\s*([1-9]\d?)\s*family$/i);
+                if (family && !airportPattern.test(family[1]) && !hotelPattern.test(family[1]) && !isRequestLine(family[1])) {
+                    return {name: stripPassengerHonorific(family[1]), people: String(Number(family[2]) + 1)};
+                }
                 const match = line.match(/^([a-z가-힣][a-z가-힣 .’'-]*?)\s*[,(/-]?\s*([1-9]\d?)\s*(명|pax|persons?|people|family)\s*\)?$/i);
                 if (!match || airportPattern.test(match[1]) || hotelPattern.test(match[1]) || isRequestLine(match[1])) return null;
                 const baseName = stripPassengerHonorific(match[1].trim());

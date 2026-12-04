@@ -136,3 +136,32 @@ test('Kakao: multiple passengers with honorifics stay together in the name field
     assert.equal(result['f-people'], '2');
     assert.equal(result['f-note'], '밴으로~');
 });
+
+test('Kakao: departure from an airport uses the MH flight code alone, including leading zero', () => {
+    for (const flight of ['MH 084', 'MH084']) {
+        const result = runAutoInput('.12월 5일 18:35분\n.출~김해국제선(' + flight + ')\n.도~테스트빌리지 B\n.Alex Kim\n.일부 개인결제건');
+        assert.equal(result['f-departure'], flight);
+        assert.equal(result['f-arrival'], '테스트빌리지 B');
+        assert.equal(result['f-time'], '18:35');
+        assert.equal(result['f-note'], '일부 개인결제건');
+    }
+});
+
+test('Kakao: name & 6 Family counts the named passenger plus six companions', () => {
+    const trip = '.12월 5일 18:35분\n.출~김해국제선(MH 084)\n.도~테스트빌리지 B\n';
+    const memo = '.일부 개인결제건\n.연락처 받으세요~';
+    for (const [line, count, company] of [
+        ['.Alex Rivera & 6 Family', '7', ''],
+        ['.Alex Rivera님 ＆ 6 family', '7', ''],
+        ['.ABC / Alex Rivera & 6 Family', '7', 'ABC'],
+        ['인원: 8명\n.Alex Rivera & 6 Family', '8', ''],
+        [".Alex Rivera's 4 Family", '4', ''],
+    ]) {
+        const result = runAutoInput(trip + line + '\n' + memo);
+        assert.equal(result['f-passenger-name'], 'Alex Rivera', line);
+        assert.equal(result['f-people'], count, line);
+        assert.equal(result['f-pickup-company'], company, line);
+        assert.equal(result['f-departure'], 'MH 084', line);
+        assert.equal(result['f-note'], '일부 개인결제건\n연락처 받으세요~', line);
+    }
+});
