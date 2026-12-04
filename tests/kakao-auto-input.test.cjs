@@ -110,3 +110,29 @@ test('Kakao: explicit passenger labels take priority and non-name lines remain n
     assert.equal(missing['f-people'], '2');
     assert.equal(missing['f-note'], '현장결제');
 });
+
+test('Kakao: an English passenger with a Korean honorific still fills name, company and count', () => {
+    const trip = '.12월 5일 17시\n.출~테스트빌리지 B\n.도~김해국제선\n';
+    const memo = '.가족 배웅하러 / 일부 개인결제건\n.연락처 받으세요~';
+    for (const [line, company, count] of [
+        ['.ABC / Alex Rivera 님', 'ABC', '1'],
+        ['.ABC／Alex Rivera님', 'ABC', '1'],
+        ['.Alex Rivera 님', '', '1'],
+        ['.ABC / Alex Rivera 님 +2', 'ABC', '3'],
+    ]) {
+        const result = runAutoInput(trip + line + '\n' + memo);
+        assert.equal(result['f-pickup-company'], company, line);
+        assert.equal(result['f-passenger-name'], count === '3' ? 'Alex Rivera +2' : 'Alex Rivera', line);
+        assert.equal(result['f-people'], count, line);
+        assert.equal(result['f-time'], '17:00', line);
+        assert.equal(result['f-note'], '가족 배웅하러 / 일부 개인결제건\n연락처 받으세요~', line);
+        assert.equal(result['f-contact-phone'], '', line);
+    }
+});
+test('Kakao: multiple passengers with honorifics stay together in the name field', () => {
+    const result = runAutoInput(route + '.ABC 인원 2명\n.Alex Rivera 님 & Min Lee님\n.밴으로~');
+    assert.equal(result['f-pickup-company'], 'ABC');
+    assert.equal(result['f-passenger-name'], 'Alex Rivera & Min Lee');
+    assert.equal(result['f-people'], '2');
+    assert.equal(result['f-note'], '밴으로~');
+});

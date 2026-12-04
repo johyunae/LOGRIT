@@ -1670,10 +1670,14 @@
                 }
             }
             const isRequestLine=v=>/안녕하세요|감사합니다|부탁|알려드|비행편은|\bplease\b|\bthank(?:s|\s+you)\b/i.test(v);
+            const stripPassengerHonorific = (value) => value.replace(/\s*님(?=\s*(?:\+\s*\d{1,2}\s*)?$)/, '').trim();
+            const cleanPassengerNames = (value) => value.split(/(\s*[&＆,]\s*|\s+and\s+)/i)
+                .map((part, i) => i % 2 ? part : stripPassengerHonorific(part)).join('');
             const readNamedParty = (line) => {
                 const match = line.match(/^([a-z가-힣][a-z가-힣 .’'-]*?)\s*[,(/-]?\s*([1-9]\d?)\s*(명|pax|persons?|people|family)\s*\)?$/i);
                 if (!match || airportPattern.test(match[1]) || hotelPattern.test(match[1]) || isRequestLine(match[1])) return null;
-                const name = /^family$/i.test(match[3]) ? match[1].trim().replace(/['’]s$/i, '') : match[1].trim();
+                const baseName = stripPassengerHonorific(match[1].trim());
+                const name = /^family$/i.test(match[3]) ? baseName.replace(/['’]s$/i, '') : baseName;
                 return {name, people: match[2]};
             };
             // 예약 표: 날짜 / 요일 / 픽업시간 / 인원 / 손님 / 출발 / 도착 / 편명 / 항공시간.
@@ -1707,7 +1711,7 @@
                     const first = lines.findIndex((line, i) => i > routeEnd && !used.has(i));
                     const companyCount = (lines[first] || '').match(/^([A-Z][A-Z0-9]{1,9})\s+(?:인원(?:수)?|[Pp][Aa][Xx])\s*[:：]?\s*([1-9]\d?)\s*명?$/);
                     const companyPassenger = (lines[first] || '').match(/^([A-Z][A-Z0-9]{1,9})\s*[/／]\s*(.+)$/);
-                    const passenger = companyPassenger?.[2].trim() || '';
+                    const passenger = stripPassengerHonorific(companyPassenger?.[2].trim() || '');
                     const party = readNamedParty(passenger);
                     const fullName = /^(?:(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+)?(?:[A-Z][A-Za-z’'-]+|[A-Za-z][A-Za-z’'-]*(?:\s+[A-Za-z][A-Za-z’'-]*){1,3})|[가-힣]{2,5})(?:\s*\+\s*\d{1,2})?$/;
                     const validPassenger = (value) => fullName.test(value) && !airportPattern.test(value)
@@ -1720,7 +1724,7 @@
                         if (!people) people = companyCount[2];
                         markIndex(first);
                         if (!name && !used.has(first + 1)) {
-                            const next = lines[first + 1] || '';
+                            const next = cleanPassengerNames(lines[first + 1] || '');
                             const names = next.split(/\s*[&＆]\s*|\s+and\s+|\s*,\s*/i);
                             if (names.every(validPassenger)) {
                                 name = next;
@@ -1729,7 +1733,7 @@
                         }
                     } else if (!name && companyPassenger && !/^(?:VIP|PAX|NOTE|MEMO)$/.test(companyPassenger[1]) && (party || validPassenger(passenger))) {
                         bookingCompany = companyPassenger[1];
-                        name = party ? party.name : passenger.replace(/님(?=\s*\+|$)/, '');
+                        name = party ? party.name : passenger;
                         if (!people && party) people = party.people;
                         markIndex(first);
                     } else if (!name && partyIndex >= 0) {
@@ -1739,12 +1743,12 @@
                         markIndex(partyIndex);
                     } else if (!name) {
                         const i = lines.findIndex((line, i) => i > routeEnd && !used.has(i));
-                        const line = lines[i] || '';
+                        const line = stripPassengerHonorific(lines[i] || '');
                         // Match just the first eligible line, not free-form notes farther down.
                         const plainName = /^(?:(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+)?[A-Z][A-Za-z’'-]*(?:\s+[A-Z][A-Za-z’'-]*){0,3}|[가-힣]{2,5}(?:님)?)(?:\s*\+\s*\d{1,2})?$/;
                         if (plainName.test(line) && !airportPattern.test(line) && !hotelPattern.test(line)
                             && !isRequestLine(line) && !/^(?:메모|비고|연락처|개인결제|현장결제|미결제|선결제|카드결제|현금결제|왕복|편도|카니발|스타리아|memo|note|family|pax|payment|cash|card|van|staria|carnival)$/i.test(line)) {
-                            name = line.replace(/님(?=\s*\+|$)/, '');
+                            name = line;
                             markIndex(i);
                         }
                     }
@@ -1770,11 +1774,12 @@
             // 공항 도착은 국제/국내, 공항 출발은 편명으로 기록한다.
             if(airportPattern.test(arrival)) arrival=[bookingAirportTerminal(arrival),flight].filter(Boolean).join(' ');
             else if(flight && airportPattern.test(departure)) departure=flight;
-            const customerName=name || lines.find(v=>/^(?:mr|mrs|ms|miss|dr)\.?\s+/i.test(v)) || '';
+            const rawCustomerName=name || lines.find(v=>/^(?:mr|mrs|ms|miss|dr)\.?\s+/i.test(v)) || '';
+            const customerName=cleanPassengerNames(rawCustomerName);
             if (!people && customerName) { const extra=customerName.match(/\+\s*(\d{1,2})\s*$/); people=extra ? String(Number(extra[1])+1) : '1'; }
             if (flightIndex>=0 && (arrival.includes(flight) || departure===flight)) markIndex(flightIndex);
             const dateOnly=/^(?:(?:20\d{2})\s*[.\/-]\s*)?\d{1,2}\s*(?:월|[.\/-])\s*\d{1,2}\s*일?$|^\d{1,2}[-\s](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:[-\s]20\d{2})?$|^(?:mon|tue|wed|thu|fri|sat|sun)$/i;
-            const remaining=lines.filter((line,i)=>!used.has(i) && line!==customerName && !dateOnly.test(line) && !/^(?:[01]?\d|2[0-3])[:：][0-5]\d$/.test(line) && !/^(?:안녕하세요|감사합니다|hello|thank\s+you|thanks)[\s,.!。]*$/i.test(line));
+            const remaining=lines.filter((line,i)=>!used.has(i) && line!==rawCustomerName && !dateOnly.test(line) && !/^(?:[01]?\d|2[0-3])[:：][0-5]\d$/.test(line) && !/^(?:안녕하세요|감사합니다|hello|thank\s+you|thanks)[\s,.!。]*$/i.test(line));
             set('f-passenger-name',customerName);
             if (!document.getElementById('f-pickup-company')?.value.trim()) set('f-pickup-company',bookingCompany);
             set('f-contact-phone',contact.phone);
