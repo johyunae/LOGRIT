@@ -1707,6 +1707,7 @@
             if(airportPattern.test(arrival)) arrival=[bookingAirportTerminal(arrival),flight].filter(Boolean).join(' ');
             else if(flight && airportPattern.test(departure)) departure=flight;
             const customerName=name || lines.find(v=>/^(?:mr|mrs|ms|miss|dr)\.?\s+/i.test(v)) || '';
+            if (!people && customerName) { const extra=customerName.match(/\+\s*(\d{1,2})\s*$/); people=extra ? String(Number(extra[1])+1) : '1'; }
             const remark=imageRemark || findLabel('메모','비고','remarks?','note');
             if (flightIndex>=0 && (arrival.includes(flight) || departure===flight)) markIndex(flightIndex);
             const dateOnly=/^(?:(?:20\d{2})\s*[.\/-]\s*)?\d{1,2}\s*(?:월|[.\/-])\s*\d{1,2}\s*일?$|^\d{1,2}[-\s](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:[-\s]20\d{2})?$|^(?:mon|tue|wed|thu|fri|sat|sun)$/i;
@@ -1917,6 +1918,7 @@
                         const customerName=(row[4]||'').replace(/\\n/g,' ').replace(/\s+/g,' ').replace(/\s*\+\s*(\d+)$/,' +$1').trim();
                         const contact=LogritBookingImage.splitContact([customerName,imageRemark].filter(Boolean).join('\n'));
                         set('f-passenger-name',LogritBookingImage.splitContact(customerName).text);
+                        if (!(row[3]||'').match(/\d+/) && LogritBookingImage.splitContact(customerName).text) { const extra=customerName.match(/\+\s*(\d{1,2})\s*$/); set('f-people',extra ? String(Number(extra[1])+1) : '1'); }
                         set('f-contact-phone',contact.phone);
                         if(note) note.value=LogritBookingImage.splitContact(imageRemark).text;
                         document.getElementById('auto-input-modal')?.remove(); window.saveDraft();
