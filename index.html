@@ -1670,6 +1670,12 @@
                 }
             }
             const isRequestLine=v=>/안녕하세요|감사합니다|부탁|알려드|비행편은|\bplease\b|\bthank(?:s|\s+you)\b/i.test(v);
+            const readNamedParty = (line) => {
+                const match = line.match(/^([a-z가-힣][a-z가-힣 .’'-]*?)\s*[,(/-]?\s*([1-9]\d?)\s*(명|pax|persons?|people|family)\s*\)?$/i);
+                if (!match || airportPattern.test(match[1]) || hotelPattern.test(match[1]) || isRequestLine(match[1])) return null;
+                const name = /^family$/i.test(match[3]) ? match[1].trim().replace(/['’]s$/i, '') : match[1].trim();
+                return {name, people: match[2]};
+            };
             // 예약 표: 날짜 / 요일 / 픽업시간 / 인원 / 손님 / 출발 / 도착 / 편명 / 항공시간.
             let name=findLabel('이름','성함','고객명','name','passenger');
             if(timeIndex>=0 && /^(?:[01]?\d|2[0-3])(?:[:：][0-5]\d|\s*시(?:\s*[0-5]?\d\s*분)?)$/.test(lines[timeIndex])) {
@@ -1678,10 +1684,8 @@
                 if(p<lines.length && /^\d{1,2}\s*(?:명|pax|persons?|people|family)?$/i.test(lines[p])) {if(!people)people=lines[p].match(/\d+/)[0];markIndex(p);p++;}
                 // A booking may put the passenger and party size on the same line.
                 if(p<lines.length && !name) {
-                    const combined=lines[p].match(/^([a-z가-힣][a-z가-힣 .'-]*?)\s*[,(/-]?\s*(\d{1,2})\s*(?:명|pax|persons?|people|family)\s*\)?$/i);
-                    if(combined && !airportPattern.test(combined[1]) && !hotelPattern.test(combined[1]) && !isRequestLine(combined[1])) {
-                        name=combined[1].trim();if(!people)people=combined[2];markIndex(p);p++;
-                    }
+                    const combined=readNamedParty(lines[p]);
+                    if(combined) {name=combined.name;if(!people)people=combined.people;markIndex(p);p++;}
                 }
                 if(!name && p<lines.length && /^(?:(?:mr|mrs|ms|miss|dr)\.?\s+)?[a-z가-힣][\w가-힣 .'-]*(?:\s*\+\s*\d+)?$/i.test(lines[p]) && !airportPattern.test(lines[p]) && !hotelPattern.test(lines[p]) && !isRequestLine(lines[p])) {
                     name=lines[p].replace(/\s*\+\s*(\d+)$/,' +$1');markIndex(p);p++;
@@ -1692,6 +1696,31 @@
             if(!people) {
                 const i=lines.findIndex(v=>/^\d{1,2}\s*(?:명|pax|persons?|people|family)$/i.test(v));
                 if(i>=0){people=lines[i].match(/\d+/)[0];markIndex(i);}
+            }
+            const remark=imageRemark || findLabel('메모','비고','remarks?','note');
+            if (!name) {
+                // Kakao messages often list labeled departure and arrival before the passenger.
+                const routeEnd = lines.reduce((last, line, i) =>
+                    used.has(i) && /^(?:출발지?|출|픽업|pickup|from|도착지?|도|드롭|drop(?:off)?|destination|to)\s*[:：~～-]/i.test(line) ? i : last, -1);
+                if (routeEnd >= 0 && departure && arrival) {
+                    const partyIndex = lines.findIndex((line, i) => i > routeEnd && !used.has(i) && readNamedParty(line));
+                    if (partyIndex >= 0) {
+                        const party = readNamedParty(lines[partyIndex]);
+                        name = party.name;
+                        if (!people) people = party.people;
+                        markIndex(partyIndex);
+                    } else {
+                        const i = lines.findIndex((line, i) => i > routeEnd && !used.has(i));
+                        const line = lines[i] || '';
+                        // Match just the first eligible line, not free-form notes farther down.
+                        const plainName = /^(?:(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+)?[A-Z][A-Za-z’'-]*(?:\s+[A-Z][A-Za-z’'-]*){0,3}|[가-힣]{2,5}(?:님)?)(?:\s*\+\s*\d{1,2})?$/;
+                        if (plainName.test(line) && !airportPattern.test(line) && !hotelPattern.test(line)
+                            && !isRequestLine(line) && !/^(?:메모|비고|연락처|개인결제|현장결제|미결제|선결제|카드결제|현금결제|왕복|편도|카니발|스타리아|memo|note|family|pax|payment|cash|card|van|staria|carnival)$/i.test(line)) {
+                            name = line.replace(/님(?=\s*\+|$)/, '');
+                            markIndex(i);
+                        }
+                    }
+                }
             }
             // 이름 뒤 +N은 동반 N명으로 해석하여 본인 포함 총 N+1명.
             if(!people) {
@@ -1715,7 +1744,6 @@
             else if(flight && airportPattern.test(departure)) departure=flight;
             const customerName=name || lines.find(v=>/^(?:mr|mrs|ms|miss|dr)\.?\s+/i.test(v)) || '';
             if (!people && customerName) { const extra=customerName.match(/\+\s*(\d{1,2})\s*$/); people=extra ? String(Number(extra[1])+1) : '1'; }
-            const remark=imageRemark || findLabel('메모','비고','remarks?','note');
             if (flightIndex>=0 && (arrival.includes(flight) || departure===flight)) markIndex(flightIndex);
             const dateOnly=/^(?:(?:20\d{2})\s*[.\/-]\s*)?\d{1,2}\s*(?:월|[.\/-])\s*\d{1,2}\s*일?$|^\d{1,2}[-\s](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:[-\s]20\d{2})?$|^(?:mon|tue|wed|thu|fri|sat|sun)$/i;
             const remaining=lines.filter((line,i)=>!used.has(i) && line!==customerName && !dateOnly.test(line) && !/^(?:[01]?\d|2[0-3])[:：][0-5]\d$/.test(line) && !/^(?:안녕하세요|감사합니다|hello|thank\s+you|thanks)[\s,.!。]*$/i.test(line));
