@@ -1748,6 +1748,23 @@
                             if (names.every(validPassenger)) {
                                 name = people === '1' && names.length === 1 ? appendNameContinuation(next, first + 2) : next;
                                 markIndex(first + 1);
+                                const limit = Number(people.match(/^\d{1,2}(?=\s|명|$)/)?.[0] || companyCount[2]);
+                                // Collect adjacent name lines only up to the stated total. Stop at the first note or field.
+                                if (limit > names.length) {
+                                    let count = names.length;
+                                    for (let i = first + 2; i < lines.length && count < limit && !used.has(i); i++) {
+                                        const candidate = cleanPassengerNames(lines[i]);
+                                        const riders = candidate.split(/\s*[&＆]\s*|\s+and\s+|\s*,\s*/i);
+                                        const identifiable = (value) => validPassenger(value)
+                                            && (/^[A-Z][A-Za-z’'-]+(?:\s+[A-Za-z][A-Za-z’'-]+){1,9}$/.test(value)
+                                                || /^(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+[A-Z]/.test(value)
+                                                || /^[가-힣]{2,4}$/.test(value));
+                                        if (count + riders.length > limit || !riders.every(identifiable)) break;
+                                        name += ', ' + candidate;
+                                        count += riders.length;
+                                        markIndex(i);
+                                    }
+                                }
                             }
                         }
                     } else if (!name && (bareCompany || (companyPassenger && !/^(?:VIP|PAX|NOTE|MEMO)$/.test(companyPassenger[1]))) && (party || validPassenger(passenger))) {

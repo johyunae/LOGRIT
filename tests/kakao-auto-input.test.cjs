@@ -209,3 +209,25 @@ test('Kakao: JGC 1명 is company and one passenger, not the passenger name', () 
     assert.equal(other['f-passenger-name'], 'Alex');
     assert.equal(other['f-people'], '1');
 });
+
+test('Kakao: all five consecutive passenger lines are collected in the name field', () => {
+    const nightTrip = '.12월 6일 22시\n.출~김해국제선(KE2132)\n.도~테스트호텔\n.JGC 인원 5명\n';
+    const passengers = ['Kenji Tanaka', 'Akira Kato', 'Ren Sato', 'Min Lee', 'Yuki Mori'];
+    const result = runAutoInput(nightTrip + passengers.map(name => '.' + name).join('\n') + '\n.현장결제\n.스타리아 부탁드립니다');
+    assert.equal(result['f-pickup-company'], 'JGC');
+    assert.equal(result['f-passenger-name'], passengers.join(', '));
+    assert.equal(result['f-people'], '5');
+    assert.equal(result['f-departure'], 'KE2132');
+    assert.equal(result['f-arrival'], '테스트호텔');
+    assert.equal(result['f-time'], '22:00');
+    assert.equal(result['f-note'], '현장결제\n스타리아 부탁드립니다');
+});
+test('Kakao: group collection stops at the stated count or the first memo', () => {
+    const bounded = runAutoInput(route + '.JGC 인원 2명\n.Kenji Tanaka\n.Akira Kato\n.Ren Sato');
+    assert.equal(bounded['f-passenger-name'], 'Kenji Tanaka, Akira Kato');
+    assert.equal(bounded['f-note'], 'Ren Sato');
+    const interrupted = runAutoInput(route + '.JGC 인원 5명\n.Kenji Tanaka\n.Cash Payment\n.Ren Sato');
+    assert.equal(interrupted['f-passenger-name'], 'Kenji Tanaka');
+    assert.equal(interrupted['f-people'], '5');
+    assert.equal(interrupted['f-note'], 'Cash Payment\nRen Sato');
+});
