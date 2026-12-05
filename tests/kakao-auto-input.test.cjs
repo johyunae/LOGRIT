@@ -190,3 +190,22 @@ test('Kakao: a different uppercase token is not promoted to company and an unrel
     assert.equal(noJoin['f-passenger-name'], 'Amir Daniel');
     assert.equal(noJoin['f-note'], 'Alex Kim');
 });
+
+test('Kakao: JGC 1명 is company and one passenger, not the passenger name', () => {
+    const trip = '.12월 6일 16시\n.출~테스트빌리지 C\n.도~김해국제선\n';
+    for (const body of [
+        '.JGC 1명\nAmir Daniel Hakim Bin Mat Omar',
+        '.JGC 1명\nAmir Daniel Hakim\nBin Mat Omar',
+        '.jgc 1 명\nAmir Daniel Hakim Bin\nMat Omar',
+    ]) {
+        const result = runAutoInput(trip + body + '\n.스타리아 부탁드립니다');
+        assert.equal(result['f-pickup-company'], 'JGC', body);
+        assert.equal(result['f-passenger-name'], 'Amir Daniel Hakim Bin Mat Omar', body);
+        assert.equal(result['f-people'], '1', body);
+        assert.equal(result['f-note'], '스타리아 부탁드립니다', body);
+    }
+    const other = runAutoInput(trip + '.Alex 1명\n.스타리아 부탁드립니다');
+    assert.equal(other['f-pickup-company'], '');
+    assert.equal(other['f-passenger-name'], 'Alex');
+    assert.equal(other['f-people'], '1');
+});

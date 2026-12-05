@@ -1714,7 +1714,8 @@
                     used.has(i) && /^(?:출발지?|출|픽업|pickup|from|도착지?|도|드롭|drop(?:off)?|destination|to)\s*[:：~～-]/i.test(line) ? i : last, -1);
                 if (routeEnd >= 0 && departure && arrival) {
                     const first = lines.findIndex((line, i) => i > routeEnd && !used.has(i));
-                    const companyCount = (lines[first] || '').match(/^([A-Z][A-Z0-9]{1,9})\s+(?:인원(?:수)?|[Pp][Aa][Xx])\s*[:：]?\s*([1-9]\d?)\s*명?$/);
+                    const companyCount = (lines[first] || '').match(/^([A-Z][A-Z0-9]{1,9})\s+(?:인원(?:수)?|[Pp][Aa][Xx])\s*[:：]?\s*([1-9]\d?)\s*명?$/)
+                        || (lines[first] || '').match(/^(JGC)\s+([1-9]\d?)\s*명$/i);
                     const companyPassenger = (lines[first] || '').match(/^([A-Z][A-Z0-9]{1,9})\s*[/／]\s*(.+)$/);
                     // Only a confirmed recurring company code can stand alone without a label.
                     const bareCompany = /^JGC$/i.test(lines[first] || '') && !used.has(first + 1) ? 'JGC' : '';
@@ -1725,16 +1726,27 @@
                         && !hotelPattern.test(value) && !isRequestLine(value)
                         && !/^(?:cash|card|payment|pickup|drop\s*off|carnival|staria|van)\b/i.test(value)
                         && !/^(?:메모|비고|연락처|개인결제|현장결제|미결제|선결제|카드결제|현금결제|왕복|편도|카니발|스타리아)$/.test(value);
+                    // Join only recognizable continuation lines, not another rider or a memo.
+                    const appendNameContinuation = (value, i) => {
+                        const tail = stripPassengerHonorific(lines[i] || '');
+                        const joined = value + ' ' + tail;
+                        if (!used.has(i) && validPassenger(tail) && validPassenger(joined)
+                            && (/^(?:bin|binti)\s/i.test(tail) || /\s(?:bin|binti)$/i.test(value))) {
+                            markIndex(i);
+                            return joined;
+                        }
+                        return value;
+                    };
                     const partyIndex = lines.findIndex((line, i) => i > routeEnd && !used.has(i) && readNamedParty(line));
                     if (companyCount && !/^(?:VIP|PAX|NOTE|MEMO)$/.test(companyCount[1])) {
-                        bookingCompany = companyCount[1];
+                        bookingCompany = companyCount[1].toUpperCase();
                         if (!people) people = companyCount[2];
                         markIndex(first);
                         if (!name && !used.has(first + 1)) {
                             const next = cleanPassengerNames(lines[first + 1] || '');
                             const names = next.split(/\s*[&＆]\s*|\s+and\s+|\s*,\s*/i);
                             if (names.every(validPassenger)) {
-                                name = next;
+                                name = people === '1' && names.length === 1 ? appendNameContinuation(next, first + 2) : next;
                                 markIndex(first + 1);
                             }
                         }
@@ -1745,14 +1757,7 @@
                         markIndex(first);
                         const nameIndex = bareCompany ? first + 1 : first;
                         markIndex(nameIndex);
-                        const tail = stripPassengerHonorific(lines[nameIndex + 1] || '');
-                        const joined = name + ' ' + tail;
-                        // Do not consume a second rider or a free-form memo. Only join a recognizable name continuation.
-                        if (!party && !used.has(nameIndex + 1) && validPassenger(tail) && validPassenger(joined)
-                            && (/^(?:bin|binti)\s/i.test(tail) || /\s(?:bin|binti)$/i.test(name))) {
-                            name = joined;
-                            markIndex(nameIndex + 1);
-                        }
+                        if (!party) name = appendNameContinuation(name, nameIndex + 1);
                     } else if (!name && partyIndex >= 0) {
                         const party = readNamedParty(lines[partyIndex]);
                         name = party.name;
