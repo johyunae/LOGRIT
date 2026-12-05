@@ -2207,11 +2207,9 @@
                         </div>
                         <div class="record-input-hint"><textarea id="f-passenger-name" autocomplete="off" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation()" placeholder=" " aria-label="이름 Name" rows="3" class="input-field record-passenger-name leading-relaxed"></textarea><span aria-hidden="true">이름 <b class="hint-english">Name</b></span></div>
                         <div class="flex items-center gap-2" style="position:relative; isolation:isolate;">
-                        <label class="record-input-hint flex-1"><input id="f-contact-phone" placeholder=" " aria-label="연락처 Contact" type="tel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="contact-method-recommendation" class="input-field"><span aria-hidden="true">연락처 <b class="hint-english">Contact</b></span></label>
-                            <button id="contact-paste-button" type="button" onclick="window.pasteContactPhone(event)" aria-label="복사한 번호 붙여넣기 Paste phone number" class="shrink-0 px-2.5 py-3 rounded-xl border border-custom text-xs font-bold">붙여넣기</button>
-                            <button id="contact-picker-button" type="button" onclick="event.stopPropagation(); window.usePickupContact()" aria-label="휴대폰 연락처 열기 Open Contacts" title="연락처 Contacts" class="shrink-0 p-3 rounded-xl border border-custom"><i data-lucide="phone" aria-hidden="true"></i></button>
+                        <label class="record-input-hint flex-1"><input id="f-contact-phone" placeholder=" " aria-label="연락처 Contact" type="tel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input-field"><span aria-hidden="true">연락처 <b class="hint-english">Contact</b></span></label>
+                            <button type="button" onclick="event.stopPropagation(); window.usePickupContact()" aria-label="휴대폰 연락처 열기 Open Contacts" title="연락처 Contacts" class="shrink-0 p-3 rounded-xl border border-custom"><i data-lucide="phone" aria-hidden="true"></i></button>
                         </div>
-                        <p id="contact-method-recommendation" class="text-xs text-dim mt-1" hidden></p>
                         <div class="flex items-center gap-2 text-sm" aria-live="polite">
                             <span id="pickup-contact-status"></span>
                             <button id="pickup-contact-change" type="button" onclick="window.usePickupContact(true)" class="underline" hidden>연락처 변경 Change Contact</button>
@@ -2268,14 +2266,7 @@
             const paymentSeed = draftData || it || {};
             const legacyContact = LogritBookingImage.splitContact(paymentSeed.passengerName || '');
             document.getElementById('f-passenger-name').value = legacyContact.text;
-            const contactPhoneField = document.getElementById('f-contact-phone');
-            contactPhoneField.value = paymentSeed.contactPhone || legacyContact.phone;
-            renderContactMethodRecommendation();
-            contactPhoneField.addEventListener('input', event => {
-                if (!event.isTrusted || !isContactPhoneText(contactPhoneField.value.trim())) return;
-                if (event.inputType === 'insertFromPaste') rememberContactMethod('paste');
-                else if (/^(?:insertText|insertCompositionText|deleteContentBackward|deleteContentForward)$/.test(event.inputType || '')) rememberContactMethod('manual');
-            });
+            document.getElementById('f-contact-phone').value = paymentSeed.contactPhone || legacyContact.phone;
             document.getElementById('f-pickup-company').value = paymentSeed.pickupCompany || '';
             document.getElementById('f-pickup-contact').value = paymentSeed.pickupContactKey || '';
             refreshPickupContact();
@@ -2308,56 +2299,6 @@
             document.getElementById('pickup-contact-change').hidden = !linked;
         }
 
-        function isContactPhoneText(value) {
-            const digits = value.replace(/[^0-9]/g, '');
-            return /^\+?[0-9(][0-9 ()-]*$/.test(value) && digits.length >= 8 && digits.length <= 15;
-        }
-
-        const contactMethodKey = 'logrit_last_contact_input_method';
-        const contactMethodLabels = Object.freeze({paste: '붙여넣기', manual: '직접 입력', contacts: '휴대폰 연락처'});
-        function renderContactMethodRecommendation() {
-            const hint = document.getElementById('contact-method-recommendation');
-            if (!hint) return;
-            let method;
-            try { method = localStorage.getItem(contactMethodKey); } catch {}
-            const label = Object.hasOwn(contactMethodLabels, method) ? contactMethodLabels[method] : '';
-            hint.hidden = !label;
-            hint.textContent = label ? '추천 · 지난번에 쓴 방법: ' + label : '';
-            document.getElementById('contact-paste-button')?.classList.toggle('ring-2', method === 'paste');
-            document.getElementById('contact-picker-button')?.classList.toggle('ring-2', method === 'contacts');
-        }
-        function rememberContactMethod(method) {
-            if (!Object.hasOwn(contactMethodLabels, method)) return;
-            try { localStorage.setItem(contactMethodKey, method); } catch {}
-            renderContactMethodRecommendation();
-        }
-
-        window.pasteContactPhone = async (event) => {
-            if (!event?.isTrusted) return;
-            const field = document.getElementById('f-contact-phone');
-            if (!field) return;
-            if (field.value.trim()) {
-                showToast('기존 번호를 지운 뒤 붙여넣어 주세요.');
-                return;
-            }
-            let copied;
-            try {
-                copied = (await navigator.clipboard.readText()).trim();
-            } catch {
-                showToast('연락처 칸을 길게 누르고 붙여넣기를 선택해 주세요.');
-                return;
-            }
-            if (document.getElementById('f-contact-phone') !== field || field.value.trim()) return;
-            if (!isContactPhoneText(copied)) {
-                showToast('전화번호만 복사한 뒤 붙여넣어 주세요.');
-                return;
-            }
-            field.value = copied;
-            rememberContactMethod('paste');
-            window.saveDraft();
-            showToast('복사한 번호를 넣었습니다.');
-        };
-
         window.usePickupContact = (choose = false) => {
             if (!navigator.userAgent.includes('LOGRIT-Contacts')) {
                 showToast('연락처 연결은 업데이트된 로그릿 앱에서 사용할 수 있습니다.');
@@ -2365,15 +2306,14 @@
             }
             const field = document.getElementById('f-pickup-contact');
             if (field.value && !choose) {
-                const result = prompt('LOGRIT_CONTACT_OPEN', field.value);
-                if (result === 'missing') showToast('연락처를 다시 선택해 주세요.');
-                else if (result === 'ok') rememberContactMethod('contacts');
+                if (prompt('LOGRIT_CONTACT_OPEN', field.value) === 'missing') {
+                    showToast('연락처를 다시 선택해 주세요.');
+                }
                 return;
             }
             window.receivePickupContact = key => {
                 if (!field.isConnected || !key) return;
                 field.value = key;
-                rememberContactMethod('contacts');
                 refreshPickupContact();
                 window.saveDraft();
             };
