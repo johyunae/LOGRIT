@@ -165,3 +165,28 @@ test('Kakao: name & 6 Family counts the named passenger plus six companions', ()
         assert.equal(result['f-note'], '일부 개인결제건\n연락처 받으세요~', line);
     }
 });
+
+test('Kakao: standalone JGC and one long name keep separate fields and preserve notes', () => {
+    for (const body of [
+        '.JGC\n.Amir Daniel Hakim Bin Omar',
+        '.JGC\n.Amir Daniel Hakim\n.Bin Omar',
+        '.JGC\n.Amir Daniel Hakim Bin\n.Omar',
+        '.JGC / Amir Daniel Hakim Bin Omar',
+        '.JGC / Amir Daniel Hakim\n.Bin Omar',
+    ]) {
+        const result = runAutoInput(route + body + '\n.현장결제\n.스타리아 부탁드립니다');
+        assert.equal(result['f-pickup-company'], 'JGC', body);
+        assert.equal(result['f-passenger-name'], 'Amir Daniel Hakim Bin Omar', body);
+        assert.equal(result['f-people'], '1', body);
+        assert.equal(result['f-supplier'], '', body);
+        assert.equal(result['f-note'], '현장결제\n스타리아 부탁드립니다', body);
+    }
+});
+test('Kakao: a different uppercase token is not promoted to company and an unrelated line is not joined', () => {
+    const unknown = runAutoInput(route + '.LEE\n.Kim Min');
+    assert.equal(unknown['f-pickup-company'], '');
+    assert.equal(unknown['f-passenger-name'], 'LEE');
+    const noJoin = runAutoInput(route + '.JGC\n.Amir Daniel\n.Alex Kim');
+    assert.equal(noJoin['f-passenger-name'], 'Amir Daniel');
+    assert.equal(noJoin['f-note'], 'Alex Kim');
+});

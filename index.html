@@ -1716,9 +1716,11 @@
                     const first = lines.findIndex((line, i) => i > routeEnd && !used.has(i));
                     const companyCount = (lines[first] || '').match(/^([A-Z][A-Z0-9]{1,9})\s+(?:인원(?:수)?|[Pp][Aa][Xx])\s*[:：]?\s*([1-9]\d?)\s*명?$/);
                     const companyPassenger = (lines[first] || '').match(/^([A-Z][A-Z0-9]{1,9})\s*[/／]\s*(.+)$/);
-                    const passenger = stripPassengerHonorific(companyPassenger?.[2].trim() || '');
+                    // Only a confirmed recurring company code can stand alone without a label.
+                    const bareCompany = /^JGC$/i.test(lines[first] || '') && !used.has(first + 1) ? 'JGC' : '';
+                    const passenger = stripPassengerHonorific(companyPassenger?.[2].trim() || (bareCompany ? lines[first + 1] : '') || '');
                     const party = readNamedParty(passenger);
-                    const fullName = /^(?:(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+)?(?:[A-Z][A-Za-z’'-]+|[A-Za-z][A-Za-z’'-]*(?:\s+[A-Za-z][A-Za-z’'-]*){1,3})|[가-힣]{2,5})(?:\s*\+\s*\d{1,2})?$/;
+                    const fullName = /^(?:(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+)?(?:[A-Z][A-Za-z’'-]+|[A-Za-z][A-Za-z’'-]*(?:\s+[A-Za-z][A-Za-z’'-]*){1,9})|[가-힣]{2,5})(?:\s*\+\s*\d{1,2})?$/;
                     const validPassenger = (value) => fullName.test(value) && !airportPattern.test(value)
                         && !hotelPattern.test(value) && !isRequestLine(value)
                         && !/^(?:cash|card|payment|pickup|drop\s*off|carnival|staria|van)\b/i.test(value)
@@ -1736,11 +1738,21 @@
                                 markIndex(first + 1);
                             }
                         }
-                    } else if (!name && companyPassenger && !/^(?:VIP|PAX|NOTE|MEMO)$/.test(companyPassenger[1]) && (party || validPassenger(passenger))) {
-                        bookingCompany = companyPassenger[1];
+                    } else if (!name && (bareCompany || (companyPassenger && !/^(?:VIP|PAX|NOTE|MEMO)$/.test(companyPassenger[1]))) && (party || validPassenger(passenger))) {
+                        bookingCompany = companyPassenger?.[1] || bareCompany;
                         name = party ? party.name : passenger;
                         if (!people && party) people = party.people;
                         markIndex(first);
+                        const nameIndex = bareCompany ? first + 1 : first;
+                        markIndex(nameIndex);
+                        const tail = stripPassengerHonorific(lines[nameIndex + 1] || '');
+                        const joined = name + ' ' + tail;
+                        // Do not consume a second rider or a free-form memo. Only join a recognizable name continuation.
+                        if (!party && !used.has(nameIndex + 1) && validPassenger(tail) && validPassenger(joined)
+                            && (/^(?:bin|binti)\s/i.test(tail) || /\s(?:bin|binti)$/i.test(name))) {
+                            name = joined;
+                            markIndex(nameIndex + 1);
+                        }
                     } else if (!name && partyIndex >= 0) {
                         const party = readNamedParty(lines[partyIndex]);
                         name = party.name;
