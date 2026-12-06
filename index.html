@@ -1673,25 +1673,56 @@
             const stripPassengerHonorific = (value) => value.replace(/\s*님(?=\s*(?:\+\s*\d{1,2}\s*)?$)/, '').trim();
             const cleanPassengerNames = (value) => value.split(/(\s*[&＆,]\s*|\s+and\s+)/i)
                 .map((part, i) => i % 2 ? part : stripPassengerHonorific(part)).join('');
+            const partyUnit = fromImage ? '명|pax|persons?|people|family' : '명|인|pax|ppl|persons?|people|family|p';
+            const partySuffix = new RegExp('^(.+?)\\s*(?:[,/／-]\\s*)?(\\()?\\s*([+＋&＆])?\\s*([1-9]\\d?)\\s*(' + partyUnit + ')\\s*(\\))?$', 'i');
+            const standaloneParty = new RegExp('^(\\d{1,2})\\s*(?:' + partyUnit + ')$', 'i');
+            const unlabeledPartyField = /^(?:인원(?:수)?|pax|people|passengers)\s+(?:[:：]\s*)?([1-9]\d?)\s*(?:명|인|pax|ppl|p)?$/i;
+            const partyNameShape = /^[a-z가-힣][a-z가-힣 .’'-]*$/i;
+            const isPartyName = (value) => partyNameShape.test(value) && !airportPattern.test(value)
+                && !hotelPattern.test(value) && !isRequestLine(value)
+                && !/^(?:JGC|PAX|note|memo|family|payment|cash|card|pickup|drop\s*off|van|staria|carnival)(?:\b|$)/i.test(value)
+                && !/^(?:유단비|결제|영수증|메모|비고|연락처|금액|매출|요금|개인결제|현장결제|미결제|선결제|카드결제|현금결제|스타리아|카니발|기사|차량|왕복|편도)/.test(value);
             const readNamedParty = (line) => {
-                // An ampersand before "N Family" counts companions, not the named passenger.
-                const family = line.match(/^([a-z가-힣][a-z가-힣 .’'-]*?)\s*[&＆]\s*([1-9]\d?)\s*family$/i);
-                if (family && !airportPattern.test(family[1]) && !hotelPattern.test(family[1]) && !isRequestLine(family[1])) {
-                    return {name: stripPassengerHonorific(family[1]), people: String(Number(family[2]) + 1)};
+                if (fromImage) {
+                    // An ampersand before "N Family" counts companions, not the named passenger.
+                    const family = line.match(/^([a-z가-힣][a-z가-힣 .’'-]*?)\s*[&＆]\s*([1-9]\d?)\s*family$/i);
+                    if (family && !airportPattern.test(family[1]) && !hotelPattern.test(family[1]) && !isRequestLine(family[1])) {
+                        return {name: stripPassengerHonorific(family[1]), people: String(Number(family[2]) + 1)};
+                    }
+                    const match = line.match(/^([a-z가-힣][a-z가-힣 .’'-]*?)\s*[,(/-]?\s*([1-9]\d?)\s*(명|pax|persons?|people|family)\s*\)?$/i);
+                    if (!match || airportPattern.test(match[1]) || hotelPattern.test(match[1]) || isRequestLine(match[1])) return null;
+                    const baseName = stripPassengerHonorific(match[1].trim());
+                    const name = /^family$/i.test(match[3]) ? baseName.replace(/['’]s$/i, '') : baseName;
+                    return {name, people: match[2]};
                 }
-                const match = line.match(/^([a-z가-힣][a-z가-힣 .’'-]*?)\s*[,(/-]?\s*([1-9]\d?)\s*(명|pax|persons?|people|family)\s*\)?$/i);
-                if (!match || airportPattern.test(match[1]) || hotelPattern.test(match[1]) || isRequestLine(match[1])) return null;
-                const baseName = stripPassengerHonorific(match[1].trim());
-                const name = /^family$/i.test(match[3]) ? baseName.replace(/['’]s$/i, '') : baseName;
-                return {name, people: match[2]};
+                const match = line.match(partySuffix);
+                if (!match || (match[2] && !match[6])) return null;
+                const [, rawName, , operator, count, unit] = match;
+                const family = /^family$/i.test(unit);
+                const name = cleanPassengerNames(rawName.trim());
+                const riders = name.split(/\s*[&＆]\s*|\s+and\s+|\s*,\s*/i);
+                if (!riders.every(isPartyName)) return null;
+                // A count with + or & adds companions; a plain count states the total.
+                const cleaned = family && !operator ? name.replace(/['’]s$/i, '') : name;
+                return {name: cleaned, people: String(Number(count) + (operator ? riders.length : 0))};
             };
             // 예약 표: 날짜 / 요일 / 픽업시간 / 인원 / 손님 / 출발 / 도착 / 편명 / 항공시간.
             let name=findLabel('이름','성함','고객명','name','passenger');
+            if (name && !fromImage) {
+                const labeledParty = readNamedParty(name);
+                if (labeledParty) {
+                    name = labeledParty.name;
+                    if (!people) people = labeledParty.people;
+                }
+            }
             let bookingCompany='';
             if(timeIndex>=0 && /^(?:[01]?\d|2[0-3])(?:[:：][0-5]\d|\s*시(?:\s*[0-5]?\d\s*분)?)$/.test(lines[timeIndex])) {
                 let p=timeIndex+1;
                 while(p<lines.length && /^(mon|tue|wed|thu|fri|sat|sun)$/i.test(lines[p])) p++;
-                if(p<lines.length && /^\d{1,2}\s*(?:명|pax|persons?|people|family)?$/i.test(lines[p])) {if(!people)people=lines[p].match(/\d+/)[0];markIndex(p);p++;}
+                if (p < lines.length && (/^\d{1,2}$/.test(lines[p]) || standaloneParty.test(lines[p]))) {
+                    if (!people) people = lines[p].match(/\d+/)[0];
+                    markIndex(p); p++;
+                }
                 // A booking may put the passenger and party size on the same line.
                 if(p<lines.length && !name) {
                     const combined=readNamedParty(lines[p]);
@@ -1703,9 +1734,12 @@
                 if(!departure && p<lines.length && !flightPattern.test(lines[p]) && !isRequestLine(lines[p])) {departure=lines[p];markIndex(p);p++;}
                 if(!arrival && p<lines.length && !flightPattern.test(lines[p]) && !isRequestLine(lines[p])) {arrival=lines[p];markIndex(p);}
             }
-            if(!people) {
-                const i=lines.findIndex(v=>/^\d{1,2}\s*(?:명|pax|persons?|people|family)$/i.test(v));
-                if(i>=0){people=lines[i].match(/\d+/)[0];markIndex(i);}
+            if (!people) {
+                const i = lines.findIndex((v, i) => (fromImage || !used.has(i)) && (standaloneParty.test(v) || (!fromImage && unlabeledPartyField.test(v))));
+                if (i >= 0) {
+                    people = (lines[i].match(unlabeledPartyField)?.[1] || lines[i].match(standaloneParty)?.[1]);
+                    markIndex(i);
+                }
             }
             const remark=imageRemark || findLabel('메모','비고','remarks?','note');
             {
@@ -1715,7 +1749,8 @@
                 if (routeEnd >= 0 && departure && arrival) {
                     const first = lines.findIndex((line, i) => i > routeEnd && !used.has(i));
                     const companyCount = (lines[first] || '').match(/^([A-Z][A-Z0-9]{1,9})\s+(?:인원(?:수)?|[Pp][Aa][Xx])\s*[:：]?\s*([1-9]\d?)\s*명?$/)
-                        || (lines[first] || '').match(/^(JGC)\s+([1-9]\d?)\s*명$/i);
+                        || (lines[first] || '').match(/^(JGC)\s+([1-9]\d?)\s*명$/i)
+                        || (!fromImage && (lines[first] || '').match(/^(JGC)\s+([1-9]\d?)\s*(?:인|pax|ppl|p|persons?|people)$/i));
                     const companyPassenger = (lines[first] || '').match(/^([A-Z][A-Z0-9]{1,9})\s*[/／]\s*(.+)$/);
                     // Only a confirmed recurring company code can stand alone without a label.
                     const bareCompany = /^JGC$/i.test(lines[first] || '') && !used.has(first + 1) ? 'JGC' : '';
@@ -1753,8 +1788,12 @@
                         markIndex(first);
                         if (!name && !used.has(first + 1)) {
                             const next = cleanPassengerNames(lines[first + 1] || '');
+                            const nextParty = !fromImage && readNamedParty(lines[first + 1] || '');
                             const names = next.split(/\s*[&＆]\s*|\s+and\s+|\s*,\s*/i);
-                            if (names.every(validPassenger)) {
+                            if (nextParty) {
+                                name = nextParty.name;
+                                markIndex(first + 1);
+                            } else if (names.every(validPassenger)) {
                                 name = people === '1' && names.length === 1 ? appendNameContinuation(next, first + 2) : next;
                                 markIndex(first + 1);
                                 const limit = Number(people.match(/^\d{1,2}(?=\s|명|$)/)?.[0] || companyCount[2]);

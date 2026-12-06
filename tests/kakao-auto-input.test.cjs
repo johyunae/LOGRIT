@@ -253,3 +253,46 @@ test('Kakao: name-only riders joined with an ampersand are not left in notes', (
     assert.equal(memoOnly['f-passenger-name'], '');
     assert.equal(memoOnly['f-note'], 'Cash & Card\n' + memo);
 });
+
+test('Kakao: common passenger count shorthand keeps the name and memo separate', () => {
+    const trip = '.12월 7일\n15:05분\n.출~김해국제선(KE2130)\n.도~테스트호텔\n';
+    const memo = '유단비 26만원 결제후 영수증\n손님께 전달\n14시 손님 내려줄때 연락처 받기\n부산 기사님과 함께 진행요~';
+    for (const [line, name, count, company] of [
+        ['.Sato + 6P', 'Sato', '7', ''],
+        ['.Sato님＋6p', 'Sato', '7', ''],
+        ['.Sato (+ 6 pax)', 'Sato', '7', ''],
+        ['.Sato + 6명', 'Sato', '7', ''],
+        ['.Sato 6명', 'Sato', '6', ''],
+        ['.Sato +6 Family', 'Sato', '7', ''],
+        ['.Sato & 6P', 'Sato', '7', ''],
+        ['.Sato 7P', 'Sato', '7', ''],
+        ['.Sato (7 ppl)', 'Sato', '7', ''],
+        ['.Sato / 7 persons', 'Sato', '7', ''],
+        ['.Sato & Mori + 5P', 'Sato & Mori', '7', ''],
+        ['.Sato & Mori 7P', 'Sato & Mori', '7', ''],
+        ['.JGC / Sato +6P', 'Sato', '7', 'JGC'],
+        ['.JGC\n.Sato +6P', 'Sato', '7', 'JGC'],
+        ['.JGC 7P\n.Sato', 'Sato', '7', 'JGC'],
+        ['.JGC 인원 8명\n.Sato +6P', 'Sato', '8', 'JGC'],
+        ['인원: 8명\n.Sato +6P', 'Sato', '8', ''],
+        ['인원 8명\n.Sato +6P', 'Sato', '8', ''],
+        ['이름: Sato +6P', 'Sato', '7', ''],
+        ['7P\n.Sato', 'Sato', '7', ''],
+    ]) {
+        const result = runAutoInput(trip + line + '\n.' + memo);
+        assert.equal(result['f-passenger-name'], name, line);
+        assert.equal(result['f-people'], count, line);
+        assert.equal(result['f-pickup-company'], company, line);
+        assert.equal(result['f-supplier'], '', line);
+        assert.equal(result['f-note'], memo, line);
+        assert.equal(result['f-time'], '15:05', line);
+        assert.equal(result['f-departure'], 'KE2130', line);
+        assert.equal(result['f-arrival'], '테스트호텔', line);
+    }
+    for (const line of ['유단비 +6P', 'Cash +6P', 'Sato +6PC', '스타리아 7P']) {
+        const result = runAutoInput(trip + '.' + line + '\n.' + memo);
+        assert.equal(result['f-passenger-name'], '', line);
+        assert.equal(result['f-people'], '', line);
+        assert.equal(result['f-note'], line + '\n' + memo, line);
+    }
+});
