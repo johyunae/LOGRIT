@@ -1726,6 +1726,14 @@
                         && !hotelPattern.test(value) && !isRequestLine(value)
                         && !/^(?:cash|card|payment|pickup|drop\s*off|carnival|staria|van)\b/i.test(value)
                         && !/^(?:메모|비고|연락처|개인결제|현장결제|미결제|선결제|카드결제|현금결제|왕복|편도|카니발|스타리아)$/.test(value);
+                    // Kakao can list multiple passengers on one line with no headcount.
+                    const readJoinedPassengers = (value) => {
+                        if (fromImage) return null;
+                        const parts = value.split(/\s*[&＆]\s*|\s+and\s+/i).map(stripPassengerHonorific);
+                        if (parts.length < 2 || !parts.every(part => validPassenger(part)
+                            && /^(?:[A-Z]|[가-힣])/.test(part) && !/\+/.test(part))) return null;
+                        return {name: cleanPassengerNames(value), people: String(parts.length)};
+                    };
                     // Join only recognizable continuation lines, not another rider or a memo.
                     const appendNameContinuation = (value, i) => {
                         const tail = stripPassengerHonorific(lines[i] || '');
@@ -1737,6 +1745,7 @@
                         }
                         return value;
                     };
+                    const companyParty = party || readJoinedPassengers(passenger);
                     const partyIndex = lines.findIndex((line, i) => i > routeEnd && !used.has(i) && readNamedParty(line));
                     if (companyCount && !/^(?:VIP|PAX|NOTE|MEMO)$/.test(companyCount[1])) {
                         bookingCompany = companyCount[1].toUpperCase();
@@ -1767,14 +1776,14 @@
                                 }
                             }
                         }
-                    } else if (!name && (bareCompany || (companyPassenger && !/^(?:VIP|PAX|NOTE|MEMO)$/.test(companyPassenger[1]))) && (party || validPassenger(passenger))) {
+                    } else if (!name && (bareCompany || (companyPassenger && !/^(?:VIP|PAX|NOTE|MEMO)$/.test(companyPassenger[1]))) && (companyParty || validPassenger(passenger))) {
                         bookingCompany = companyPassenger?.[1] || bareCompany;
-                        name = party ? party.name : passenger;
-                        if (!people && party) people = party.people;
+                        name = companyParty ? companyParty.name : passenger;
+                        if (!people && companyParty) people = companyParty.people;
                         markIndex(first);
                         const nameIndex = bareCompany ? first + 1 : first;
                         markIndex(nameIndex);
-                        if (!party) name = appendNameContinuation(name, nameIndex + 1);
+                        if (!companyParty) name = appendNameContinuation(name, nameIndex + 1);
                     } else if (!name && partyIndex >= 0) {
                         const party = readNamedParty(lines[partyIndex]);
                         name = party.name;
@@ -1783,9 +1792,14 @@
                     } else if (!name) {
                         const i = lines.findIndex((line, i) => i > routeEnd && !used.has(i));
                         const line = stripPassengerHonorific(lines[i] || '');
+                        const joined = readJoinedPassengers(lines[i] || '');
                         // Match just the first eligible line, not free-form notes farther down.
                         const plainName = /^(?:(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+)?[A-Z][A-Za-z’'-]*(?:\s+[A-Z][A-Za-z’'-]*){0,3}|[가-힣]{2,5}(?:님)?)(?:\s*\+\s*\d{1,2})?$/;
-                        if (plainName.test(line) && !airportPattern.test(line) && !hotelPattern.test(line)
+                        if (joined) {
+                            name = joined.name;
+                            if (!people) people = joined.people;
+                            markIndex(i);
+                        } else if (plainName.test(line) && !airportPattern.test(line) && !hotelPattern.test(line)
                             && !isRequestLine(line) && !/^(?:메모|비고|연락처|개인결제|현장결제|미결제|선결제|카드결제|현금결제|왕복|편도|카니발|스타리아|memo|note|family|pax|payment|cash|card|van|staria|carnival)$/i.test(line)) {
                             name = line;
                             markIndex(i);

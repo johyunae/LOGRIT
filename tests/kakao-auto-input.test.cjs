@@ -231,3 +231,25 @@ test('Kakao: group collection stops at the stated count or the first memo', () =
     assert.equal(interrupted['f-people'], '5');
     assert.equal(interrupted['f-note'], 'Cash Payment\nRen Sato');
 });
+
+test('Kakao: name-only riders joined with an ampersand are not left in notes', () => {
+    const trip = '.12월 7일\n14시\n.출~테스트호텔\n.도~김해국제선(마중 픽업)\n';
+    const memo = '유단비 12만원 결제후 영수증\n손님께 전달\n단말기 챙기시기요~~';
+    for (const [line, names, count, company] of [
+        ['.Sato & Mori 님', 'Sato & Mori', '2', ''],
+        ['.Sato님 ＆ Mori님', 'Sato ＆ Mori', '2', ''],
+        ['.JGC\n.Sato & Mori 님', 'Sato & Mori', '2', 'JGC'],
+        ['.ABC / Sato & Mori 님', 'Sato & Mori', '2', 'ABC'],
+        ['인원: 4명\n.Sato & Mori 님', 'Sato & Mori', '4', ''],
+    ]) {
+        const result = runAutoInput(trip + line + '\n' + memo);
+        assert.equal(result['f-passenger-name'], names, line);
+        assert.equal(result['f-people'], count, line);
+        assert.equal(result['f-pickup-company'], company, line);
+        assert.equal(result['f-supplier'], '', line);
+        assert.equal(result['f-note'], memo, line);
+    }
+    const memoOnly = runAutoInput(trip + '.Cash & Card\n' + memo);
+    assert.equal(memoOnly['f-passenger-name'], '');
+    assert.equal(memoOnly['f-note'], 'Cash & Card\n' + memo);
+});
