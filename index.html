@@ -1769,6 +1769,29 @@
                             && /^(?:[A-Z]|[가-힣])/.test(part) && !/\+/.test(part))) return null;
                         return {name: cleanPassengerNames(value), people: String(parts.length)};
                     };
+                    const splitRiders = (value) => value.split(/\s*[&＆]\s*|\s+and\s+|\s*,\s*/i);
+                    const isDistinctRider = (value, hadHonorific) => validPassenger(value)
+                        && !/(?:\b(?:payment|receipt|cash|card|driver|luggage|flight|terminal|hotel|transfer|pickup|contact|request|meet|name|check|note|memo|late|early|vehicle|porter|baggage|tip|toll|welcome)\b|^(?:JGC|PAX)$)/i.test(value)
+                        && (/^(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+)?[A-Z][A-Za-z’'-]+(?:\s+(?:(?:de|del|da|van|von)\s+)?[A-Z][A-Za-z’'-]+){1,8}$/.test(value)
+                            || (hadHonorific && /^[가-힣]{2,5}$/.test(value)));
+                    const appendAdjacentRiders = (firstName, nameIndex, {requireUppercase = false} = {}) => {
+                        const names = splitRiders(firstName);
+                        if (fromImage || /\+\s*\d/.test(firstName)) return {name: firstName, count: names.length};
+                        const explicitTotal = Number(people.match(/^\d{1,2}(?=\s|명|$)/)?.[0] || 0);
+                        const limit = explicitTotal || 9;
+                        // Unlabeled names are a continuous block; never scan past a note or another field.
+                        for (let i = nameIndex + 1; i < lines.length && names.length < limit && !used.has(i); i++) {
+                            const candidate = cleanPassengerNames(lines[i]);
+                            const extra = splitRiders(candidate);
+                            if (names.length + extra.length > limit
+                                || (requireUppercase && !explicitTotal && !names.concat(extra).every(v => /^[A-Z][A-Z ’'-]*\s+[A-Z][A-Z ’'-]*$/.test(v)))
+                                || !extra.every(v => isDistinctRider(v, /님(?:\s|$)/.test(lines[i])))) break;
+                            names.push(...extra);
+                            firstName += ', ' + candidate;
+                            markIndex(i);
+                        }
+                        return {name: firstName, count: names.length};
+                    };
                     // Join only recognizable continuation lines, not another rider or a memo.
                     const appendNameContinuation = (value, i) => {
                         const tail = stripPassengerHonorific(lines[i] || '');
@@ -1818,11 +1841,15 @@
                     } else if (!name && (bareCompany || (companyPassenger && !/^(?:VIP|PAX|NOTE|MEMO)$/.test(companyPassenger[1]))) && (companyParty || validPassenger(passenger))) {
                         bookingCompany = companyPassenger?.[1] || bareCompany;
                         name = companyParty ? companyParty.name : passenger;
-                        if (!people && companyParty) people = companyParty.people;
                         markIndex(first);
                         const nameIndex = bareCompany ? first + 1 : first;
                         markIndex(nameIndex);
-                        if (!companyParty) name = appendNameContinuation(name, nameIndex + 1);
+                        if (!party) {
+                            if (!companyParty) name = appendNameContinuation(name, nameIndex + 1);
+                            const group = appendAdjacentRiders(name, !companyParty && name !== passenger ? nameIndex + 1 : nameIndex, {requireUppercase: !!bareCompany});
+                            name = group.name;
+                            if (!people && group.count > 1) people = String(group.count);
+                        } else if (!people) people = party.people;
                     } else if (!name && partyIndex >= 0) {
                         const party = readNamedParty(lines[partyIndex]);
                         name = party.name;
@@ -1836,12 +1863,19 @@
                         const plainName = /^(?:(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+)?[A-Z][A-Za-z’'-]*(?:\s+[A-Z][A-Za-z’'-]*){0,3}|[가-힣]{2,5}(?:님)?)(?:\s*\+\s*\d{1,2})?$/;
                         if (joined) {
                             name = joined.name;
-                            if (!people) people = joined.people;
                             markIndex(i);
-                        } else if (plainName.test(line) && !airportPattern.test(line) && !hotelPattern.test(line)
+                            const group = appendAdjacentRiders(name, i);
+                            name = group.name;
+                            if (!people) people = String(group.count);
+                        } else if ((plainName.test(line) || (!fromImage && isDistinctRider(line, /님$/.test(lines[i] || '')))) && !airportPattern.test(line) && !hotelPattern.test(line)
                             && !isRequestLine(line) && !/^(?:메모|비고|연락처|개인결제|현장결제|미결제|선결제|카드결제|현금결제|왕복|편도|카니발|스타리아|memo|note|family|pax|payment|cash|card|van|staria|carnival)$/i.test(line)) {
                             name = line;
                             markIndex(i);
+                            if (isDistinctRider(line, /님$/.test(lines[i] || ''))) {
+                                const group = appendAdjacentRiders(name, i);
+                                name = group.name;
+                                if (!people && group.count > 1) people = String(group.count);
+                            }
                         }
                     }
                 }

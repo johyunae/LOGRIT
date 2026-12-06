@@ -296,3 +296,34 @@ test('Kakao: common passenger count shorthand keeps the name and memo separate',
         assert.equal(result['f-note'], line + '\n' + memo, line);
     }
 });
+
+test('Kakao: consecutive full names after the route count as separate passengers without a company or total', () => {
+    const trip = '.12월 7일\n22시\n.출~김해국제선(KE2134)\n.도~테스트빌리지 B\n';
+    const memo = '일부 개인결제건\n금액 알려주세요~\n연락 부탁드립니다^^';
+    for (const [lines, count, wanted] of [
+        ['.YUKI SATO\n.REN SATO', '2', 'YUKI SATO, REN SATO'],
+        ['.Yuki Sato 님\n.Ren Mori님\n.Min Lee', '3', 'Yuki Sato, Ren Mori, Min Lee'],
+        ['.김민수님\n.이서연님', '2', '김민수, 이서연'],
+        ['.Yuki & Ren 님\n.Min Lee', '3', 'Yuki & Ren, Min Lee'],
+        ['인원: 3명\n.Yuki Sato\n.Ren Mori', '3', 'Yuki Sato, Ren Mori'],
+        ['.JGC\n.YUKI SATO\n.REN SATO', '2', 'YUKI SATO, REN SATO'],
+    ]) {
+        const result = runAutoInput(trip + lines + '\n.' + memo);
+        assert.equal(result['f-passenger-name'], wanted, lines);
+        assert.equal(result['f-people'], count, lines);
+        assert.equal(result['f-note'], memo, lines);
+        assert.equal(result['f-time'], '22:00', lines);
+        assert.equal(result['f-departure'], 'KE2134', lines);
+    }
+    for (const [lines, count, wanted, notePrefix] of [
+        ['인원: 1명\n.Yuki Sato\n.Ren Mori', '1', 'Yuki Sato', 'Ren Mori'],
+        ['.Yuki Sato\n.Cash Payment\n.Ren Mori', '1', 'Yuki Sato', 'Cash Payment\nRen Mori'],
+        ['.Yuki Sato\n.Meet Driver', '1', 'Yuki Sato', 'Meet Driver'],
+        ['.Yuki Sato + 6P\n.Ren Mori', '7', 'Yuki Sato', 'Ren Mori'],
+    ]) {
+        const result = runAutoInput(trip + lines + '\n.' + memo);
+        assert.equal(result['f-passenger-name'], wanted, lines);
+        assert.equal(result['f-people'], count, lines);
+        assert.equal(result['f-note'], notePrefix + '\n' + memo, lines);
+    }
+});
