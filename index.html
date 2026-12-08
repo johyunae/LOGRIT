@@ -1673,6 +1673,12 @@
             const stripPassengerHonorific = (value) => value.replace(/\s*님(?=\s*(?:\+\s*\d{1,2}\s*)?$)/, '').trim();
             const cleanPassengerNames = (value) => value.split(/(\s*[&＆,]\s*|\s+and\s+)/i)
                 .map((part, i) => i % 2 ? part : stripPassengerHonorific(part)).join('');
+            const readSurnameFirstPassenger = (value) => {
+                if (fromImage) return '';
+                const match = stripPassengerHonorific(value).match(/^([A-Z][A-Za-z’'-]+)\s*[,，]\s*([A-Z][A-Za-z’'-]+)$/);
+                if (!match || match.slice(1).some(part => /^(?:cash|card|payment|receipt|driver|vehicle|pickup|dropoff|memo|note|flight|hotel|airport|client|company|name|amount|pax|contact|assist(?:ance)?)$/i.test(part))) return '';
+                return match[1] + ', ' + match[2];
+            };
             const partyUnit = fromImage ? '명|pax|persons?|people|family' : '명|인|pax|ppl|persons?|people|family|p';
             const partySuffix = new RegExp('^(.+?)\\s*(?:[,/／-]\\s*)?(\\()?\\s*([+＋&＆])?\\s*([1-9]\\d?)\\s*(' + partyUnit + ')\\s*(\\))?$', 'i');
             const standaloneParty = new RegExp('^(\\d{1,2})\\s*(?:' + partyUnit + ')$', 'i');
@@ -1699,12 +1705,13 @@
                 if (!match || (match[2] && !match[6])) return null;
                 const [, rawName, , operator, count, unit] = match;
                 const family = /^family$/i.test(unit);
-                const name = cleanPassengerNames(rawName.trim());
-                const riders = name.split(/\s*[&＆]\s*|\s+and\s+|\s*,\s*/i);
+                const surnameFirst = readSurnameFirstPassenger(rawName);
+                const name = surnameFirst || cleanPassengerNames(rawName.trim());
+                const riders = name.split(/\s*[&＆]\s*|\s+and\s+|\s*[,，]\s*/i);
                 if (!riders.every(isPartyName)) return null;
-                // A count with + or & adds companions; a plain count states the total.
+                // A comma within one surname-first name does not add a passenger.
                 const cleaned = family && !operator ? name.replace(/['’]s$/i, '') : name;
-                return {name: cleaned, people: String(Number(count) + (operator ? riders.length : 0))};
+                return {name: cleaned, people: String(Number(count) + (operator ? (surnameFirst ? 1 : riders.length) : 0))};
             };
             // 예약 표: 날짜 / 요일 / 픽업시간 / 인원 / 손님 / 출발 / 도착 / 편명 / 항공시간.
             let name=findLabel('이름','성함','고객명','name','passenger');
@@ -1751,10 +1758,15 @@
                     const companyCount = (lines[first] || '').match(/^([A-Z][A-Z0-9]{1,9})\s+(?:인원(?:수)?|[Pp][Aa][Xx])\s*[:：]?\s*([1-9]\d?)\s*명?$/)
                         || (lines[first] || '').match(/^(JGC)\s+([1-9]\d?)\s*명$/i)
                         || (!fromImage && (lines[first] || '').match(/^(JGC)\s+([1-9]\d?)\s*(?:인|pax|ppl|p|persons?|people)$/i));
-                    const companyPassenger = (lines[first] || '').match(/^([A-Z][A-Z0-9]{1,9})\s*[/／]\s*(.+)$/);
+                    const firstLine = lines[first] || '';
+                    const koreanCompanyPassenger = !fromImage && firstLine.match(/^([가-힣][가-힣0-9]*(?: [가-힣0-9]+){0,3})\s*[/／]\s*(.+)$/);
+                    const companyPassenger = firstLine.match(/^([A-Z][A-Z0-9]{1,9})\s*[/／]\s*(.+)$/)
+                        || (koreanCompanyPassenger && koreanCompanyPassenger[1].length <= 24
+                            && !/^(?:메모|비고|안내|특이사항|기사|운전|결제|금액|연락처|출발|도착|카드|현금|영수증|예약|기타|현장|공항|픽업|도움)/.test(koreanCompanyPassenger[1])
+                            && koreanCompanyPassenger);
                     // Only a confirmed recurring company code can stand alone without a label.
                     const bareCompany = /^JGC$/i.test(lines[first] || '') && !used.has(first + 1) ? 'JGC' : '';
-                    const passenger = stripPassengerHonorific(companyPassenger?.[2].trim() || (bareCompany ? lines[first + 1] : '') || '');
+                    const passenger = stripPassengerHonorific(companyPassenger?.[2]?.trim() || (bareCompany ? lines[first + 1] : '') || '');
                     const party = readNamedParty(passenger);
                     const fullName = /^(?:(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+)?(?:[A-Z][A-Za-z’'-]+|[A-Za-z][A-Za-z’'-]*(?:\s+[A-Za-z][A-Za-z’'-]*){1,9})|[가-힣]{2,5})(?:\s*\+\s*\d{1,2})?$/;
                     const validPassenger = (value) => fullName.test(value) && !airportPattern.test(value)
@@ -1803,6 +1815,7 @@
                         }
                         return value;
                     };
+                    const oneSurnameFirst = readSurnameFirstPassenger(passenger);
                     const companyParty = party || readJoinedPassengers(passenger);
                     const partyIndex = lines.findIndex((line, i) => i > routeEnd && !used.has(i) && readNamedParty(line));
                     if (companyCount && !/^(?:VIP|PAX|NOTE|MEMO)$/.test(companyCount[1])) {
@@ -1838,13 +1851,15 @@
                                 }
                             }
                         }
-                    } else if (!name && (bareCompany || (companyPassenger && !/^(?:VIP|PAX|NOTE|MEMO)$/.test(companyPassenger[1]))) && (companyParty || validPassenger(passenger))) {
+                    } else if (!name && (bareCompany || (companyPassenger && !/^(?:VIP|PAX|NOTE|MEMO)$/.test(companyPassenger[1]))) && (companyParty || oneSurnameFirst || validPassenger(passenger))) {
                         bookingCompany = companyPassenger?.[1] || bareCompany;
-                        name = companyParty ? companyParty.name : passenger;
+                        name = companyParty?.name || oneSurnameFirst || passenger;
                         markIndex(first);
                         const nameIndex = bareCompany ? first + 1 : first;
                         markIndex(nameIndex);
-                        if (!party) {
+                        if (oneSurnameFirst) {
+                            if (!people) people = '1';
+                        } else if (!party) {
                             if (!companyParty) name = appendNameContinuation(name, nameIndex + 1);
                             const group = appendAdjacentRiders(name, !companyParty && name !== passenger ? nameIndex + 1 : nameIndex, {requireUppercase: !!bareCompany});
                             name = group.name;
@@ -1859,9 +1874,14 @@
                         const i = lines.findIndex((line, i) => i > routeEnd && !used.has(i));
                         const line = stripPassengerHonorific(lines[i] || '');
                         const joined = readJoinedPassengers(lines[i] || '');
+                        const surnameFirst = readSurnameFirstPassenger(lines[i] || '');
                         // Match just the first eligible line, not free-form notes farther down.
                         const plainName = /^(?:(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+)?[A-Z][A-Za-z’'-]*(?:\s+[A-Z][A-Za-z’'-]*){0,3}|[가-힣]{2,5}(?:님)?)(?:\s*\+\s*\d{1,2})?$/;
-                        if (joined) {
+                        if (surnameFirst) {
+                            name = surnameFirst;
+                            if (!people) people = '1';
+                            markIndex(i);
+                        } else if (joined) {
                             name = joined.name;
                             markIndex(i);
                             const group = appendAdjacentRiders(name, i);

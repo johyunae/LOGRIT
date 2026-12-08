@@ -327,3 +327,30 @@ test('Kakao: consecutive full names after the route count as separate passengers
         assert.equal(result['f-note'], notePrefix + '\n' + memo, lines);
     }
 });
+
+test('Kakao: Korean company and surname-comma-given name do not get left in memo',()=>{
+    const trip='.12월 8일 10:50분\n.출~김해국제선(SQ616)\n.도~테스트호텔\n';
+    const memo='카드 13만원 결제후 영수증 손님께\n전달 부탁드립니다~';
+    for(const [line,names,count,company,agency] of [
+        ['테스트테크 / Harper,Avery','Harper, Avery','1','테스트테크',''],
+        ['테스트테크 ／ HARPER，AVERY님','HARPER, AVERY','1','테스트테크',''],
+        ['ABC / Harper, Avery','Harper, Avery','1','ABC',''],
+        ['JGC\nHarper,Avery','Harper, Avery','1','JGC',''],
+        ['Harper,Avery','Harper, Avery','1','',''],
+        ['테스트테크 / Harper,Avery +6P','Harper, Avery','7','테스트테크',''],
+        ['거래처명: 테스트여행\n인원: 2명\n테스트테크 / Harper,Avery','Harper, Avery','2','테스트테크','테스트여행'],
+    ]) {
+        const result=runAutoInput(trip+'.'+line+'\n.'+memo);
+        assert.equal(result['f-passenger-name'],names,line);
+        assert.equal(result['f-pickup-company'],company,line);
+        assert.equal(result['f-people'],count,line);
+        assert.equal(result['f-supplier'],agency,line);
+        assert.equal(result['f-note'],memo,line);
+        assert.equal(result['f-amount-display'],'',line);
+    }
+    for(const line of ['테스트테크 / 카드 결제','메모 / Cash, Receipt','테스트테크 / Cash, Receipt']) {
+        const result=runAutoInput(trip+'.'+line+'\n.'+memo);
+        assert.equal(result['f-passenger-name'],'',line);
+        assert.equal(result['f-note'],line+'\n'+memo,line);
+    }
+});
