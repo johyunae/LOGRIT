@@ -354,3 +354,43 @@ test('Kakao: Korean company and surname-comma-given name do not get left in memo
         assert.equal(result['f-note'],line+'\n'+memo,line);
     }
 });
+
+test('Kakao: names below a numbered drop-off leave its original route and rider count unchanged',()=>{
+    const trip='.12월 8일 13:20분\n.출~테스트빌리지\n.도~테스트호텔 A\n';
+    const names='KIRAN & RAVI & DEVAN';
+    const memo='현장결제\n영수증 전달 부탁드립니다';
+    const stop='도 2~테스트호텔 B(3명)';
+    for (const [line,expected] of [
+        [stop,names],
+        ['도착지2: 테스트호텔 B (3 명)','Kiran & Ravi & Devan'],
+        ['도착 2 ～ 테스트호텔 B',names]
+    ]) {
+        const raw=trip+'인원: 5명\n.'+line;
+        const before=runAutoInput(raw+'\n.'+memo);
+        const result=runAutoInput(raw+'\n.'+expected+'\n.'+memo);
+        assert.equal(result['f-passenger-name'],expected,line);
+        for (const field of ['f-people','f-departure','f-arrival','f-time','f-note']) {
+            assert.equal(result[field],before[field],field+' '+line);
+        }
+        assert.equal(result['f-note'],line+'\n'+memo);
+    }
+    const unnamed=runAutoInput(trip+'.'+stop+'\n.'+names);
+    assert.equal(unnamed['f-passenger-name'],names);
+    assert.equal(unnamed['f-people'],'');
+    const numberedOnly=runAutoInput('.12월 8일 13:20분\n.출~테스트빌리지\n.'+stop+'\n.'+names);
+    assert.equal(numberedOnly['f-passenger-name'],names);
+    assert.equal(numberedOnly['f-note'],stop);
+    for (const body of [
+        stop+'\nCash & Card & Receipt',
+        stop+'\nLUGGAGE & ASSISTANCE & PICKUP',
+        stop+'\nKIRAN & RAVI',
+        stop+'\n현장결제\n'+names,
+        stop+'\n'+names+'\n도 3~테스트호텔 C(2명)\nKAI & MIN',
+    ]) {
+        const result=runAutoInput(trip+'.'+body);
+        assert.equal(result['f-passenger-name'],'',body);
+    }
+    const labeled=runAutoInput(trip+'.이름: Alex Kim\n.'+stop+'\n.'+names);
+    assert.equal(labeled['f-passenger-name'],'Alex Kim');
+    assert.match(labeled['f-note'],/KIRAN & RAVI & DEVAN/);
+});

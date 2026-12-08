@@ -1713,6 +1713,19 @@
                 const cleaned = family && !operator ? name.replace(/['’]s$/i, '') : name;
                 return {name: cleaned, people: String(Number(count) + (operator ? (surnameFirst ? 1 : riders.length) : 0))};
             };
+            const fullName = /^(?:(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+)?(?:[A-Z][A-Za-z’'-]+|[A-Za-z][A-Za-z’'-]*(?:\s+[A-Za-z][A-Za-z’'-]*){1,9})|[가-힣]{2,5})(?:\s*\+\s*\d{1,2})?$/;
+            const validPassenger = (value) => fullName.test(value) && !airportPattern.test(value)
+                && !hotelPattern.test(value) && !isRequestLine(value)
+                && !/^(?:cash|card|payment|pickup|drop\s*off|carnival|staria|van)\b/i.test(value)
+                && !/^(?:메모|비고|연락처|개인결제|현장결제|미결제|선결제|카드결제|현금결제|왕복|편도|카니발|스타리아)$/.test(value);
+            // Kakao can list multiple passengers on one line with no headcount.
+            const readJoinedPassengers = (value) => {
+                if (fromImage) return null;
+                const parts = value.split(/\s*[&＆]\s*|\s+and\s+/i).map(stripPassengerHonorific);
+                if (parts.length < 2 || !parts.every(part => validPassenger(part)
+                    && /^(?:[A-Z]|[가-힣])/.test(part) && !/\+/.test(part))) return null;
+                return {name: cleanPassengerNames(value), people: String(parts.length)};
+            };
             // 예약 표: 날짜 / 요일 / 픽업시간 / 인원 / 손님 / 출발 / 도착 / 편명 / 항공시간.
             let name=findLabel('이름','성함','고객명','name','passenger');
             if (name && !fromImage) {
@@ -1768,19 +1781,6 @@
                     const bareCompany = /^JGC$/i.test(lines[first] || '') && !used.has(first + 1) ? 'JGC' : '';
                     const passenger = stripPassengerHonorific(companyPassenger?.[2]?.trim() || (bareCompany ? lines[first + 1] : '') || '');
                     const party = readNamedParty(passenger);
-                    const fullName = /^(?:(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+)?(?:[A-Z][A-Za-z’'-]+|[A-Za-z][A-Za-z’'-]*(?:\s+[A-Za-z][A-Za-z’'-]*){1,9})|[가-힣]{2,5})(?:\s*\+\s*\d{1,2})?$/;
-                    const validPassenger = (value) => fullName.test(value) && !airportPattern.test(value)
-                        && !hotelPattern.test(value) && !isRequestLine(value)
-                        && !/^(?:cash|card|payment|pickup|drop\s*off|carnival|staria|van)\b/i.test(value)
-                        && !/^(?:메모|비고|연락처|개인결제|현장결제|미결제|선결제|카드결제|현금결제|왕복|편도|카니발|스타리아)$/.test(value);
-                    // Kakao can list multiple passengers on one line with no headcount.
-                    const readJoinedPassengers = (value) => {
-                        if (fromImage) return null;
-                        const parts = value.split(/\s*[&＆]\s*|\s+and\s+/i).map(stripPassengerHonorific);
-                        if (parts.length < 2 || !parts.every(part => validPassenger(part)
-                            && /^(?:[A-Z]|[가-힣])/.test(part) && !/\+/.test(part))) return null;
-                        return {name: cleanPassengerNames(value), people: String(parts.length)};
-                    };
                     const splitRiders = (value) => value.split(/\s*[&＆]\s*|\s+and\s+|\s*,\s*/i);
                     const isDistinctRider = (value, hadHonorific) => validPassenger(value)
                         && !/(?:\b(?:payment|receipt|cash|card|driver|luggage|flight|terminal|hotel|transfer|pickup|contact|request|meet|name|check|note|memo|late|early|vehicle|porter|baggage|tip|toll|welcome)\b|^(?:JGC|PAX)$)/i.test(value)
@@ -1920,9 +1920,28 @@
             // 공항 도착은 국제/국내, 공항 출발은 편명으로 기록한다.
             if(airportPattern.test(arrival)) arrival=[bookingAirportTerminal(arrival),flight].filter(Boolean).join(' ');
             else if(flight && airportPattern.test(departure)) departure=flight;
-            const rawCustomerName=name || lines.find(v=>/^(?:mr|mrs|ms|miss|dr)\.?\s+/i.test(v)) || '';
+            let rawCustomerName=name || lines.find(v=>/^(?:mr|mrs|ms|miss|dr)\.?\s+/i.test(v)) || '';
+            let recoveredStopNames = false;
+            if (!fromImage && !rawCustomerName) {
+                const candidates = [];
+                for (let i = 0; i + 1 < lines.length; i++) {
+                    if (!/^(?:도착지?|도|드롭|drop(?:off)?|destination|to)\s*[1-9]\d?\s*[:：~～-]\s*\S/i.test(lines[i]) || used.has(i+1)) continue;
+                    const source = lines[i+1];
+                    const joined = readJoinedPassengers(source);
+                    if (!joined || /\b(?:luggage|baggage|receipt|assistance|driver|airport|transfer|vehicle|check|cash|card)\b/i.test(source)) continue;
+                    const stopCount = lines[i].match(/[（(]\s*(\d{1,2})\s*(?:명|인|pax|p)\s*[）)]\s*$/i)?.[1];
+                    if (stopCount && Number(stopCount) !== Number(joined.people)) continue;
+                    candidates.push({index:i+1,name:joined.name});
+                }
+                // Copy one clear passenger group only; a stop's count is not the booking total.
+                if (candidates.length === 1) {
+                    rawCustomerName = candidates[0].name;
+                    markIndex(candidates[0].index);
+                    recoveredStopNames = true;
+                }
+            }
             const customerName=cleanPassengerNames(rawCustomerName);
-            if (!people && customerName) { const extra=customerName.match(/\+\s*(\d{1,2})\s*$/); people=extra ? String(Number(extra[1])+1) : '1'; }
+            if (!people && customerName && !recoveredStopNames) { const extra=customerName.match(/\+\s*(\d{1,2})\s*$/); people=extra ? String(Number(extra[1])+1) : '1'; }
             if (flightIndex>=0 && (arrival.includes(flight) || departure===flight)) markIndex(flightIndex);
             const dateOnly=/^(?:(?:20\d{2})\s*[.\/-]\s*)?\d{1,2}\s*(?:월|[.\/-])\s*\d{1,2}\s*일?$|^\d{1,2}[-\s](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:[-\s]20\d{2})?$|^(?:mon|tue|wed|thu|fri|sat|sun)$/i;
             const remaining=lines.filter((line,i)=>!used.has(i) && line!==rawCustomerName && !dateOnly.test(line) && !/^(?:[01]?\d|2[0-3])[:：][0-5]\d$/.test(line) && !/^(?:안녕하세요|감사합니다|hello|thank\s+you|thanks)[\s,.!。]*$/i.test(line));
