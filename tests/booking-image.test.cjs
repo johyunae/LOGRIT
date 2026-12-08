@@ -170,3 +170,57 @@ test('January-only screenshot infers 2027 from November 2026 and checks weekday'
     assert.equal(row({0:'4-Jan-2026',1:'MON'}).date,'2026-01-04');
     assert.equal(booking.rowBooking(cells({0:'4-Jan',1:'MON'}),'2026-01-01','',c.readBookingDate,c.koreanBookingPlace,c.bookingAirportTerminal).date,'2027-01-04');
 });
+
+test('image review saves company and agency separately and sends the amount to sales',()=>{
+    const dom=fakeDOM(),original=global.document,app=saveApp();
+    global.document=dom.document;
+    try {
+        booking.review([row({10:'Payment note'}), {...row({2:'19:35'}),pickupCompany:'Pre-filled company'}],app.c.saveImageBookings);
+        const companyInputs=dom.nodes.filter(n=>n.attributes['aria-label']?.endsWith('회사명 (Company)'));
+        assert.equal(companyInputs.length,2);
+        assert.equal(companyInputs[0].type,'text');
+        assert.equal(companyInputs[0].value,'');
+        assert.equal(companyInputs[1].value,'Pre-filled company');
+        companyInputs[0].value='  Example & Co.  ';
+        companyInputs[1].value='';
+        const agency=dom.nodes.find(n=>n.attributes['aria-label']==='1번째 거래처명 (Client)');
+        const amount=dom.nodes.find(n=>n.attributes['aria-label']==='1번째 금액 (₩)');
+        assert.equal(agency.value,'');
+        assert.equal(amount.value,'');
+        agency.value='  Example Agency ';
+        amount.value='80,000원';
+        const form=dom.nodes.find(n=>n.tag==='form');
+        const extra=dom.nodes.find(n=>n.attributes['aria-label']==='2번째 금액 (₩)');
+        extra.value='8만';
+        form.onsubmit({preventDefault(){}});
+        assert.equal(app.stored(),undefined);
+        assert.match(dom.nodes.find(n=>n.attributes.role==='alert').textContent,/2번째 일정의 금액/);
+        extra.value='';
+        form.onsubmit({preventDefault(){}});
+        const [existing,first,second]=app.stored();
+        assert.equal(existing.id,'keep');
+        assert.equal(first.pickupCompany,'Example & Co.');
+        assert.equal(first.supplier,'Example Agency');
+        assert.equal(first.amount,80000);
+        assert.equal(first.note,'Payment note');
+        assert.equal(second.pickupCompany,'');
+        assert.equal(second.supplier,'미지정');
+        assert.equal(second.amount,0);
+        const context=vm.createContext({window:{}});
+        vm.runInContext(fs.readFileSync(require.resolve('../sales-calendar.js'),'utf8'),context);
+        const summary=context.window.renderSalesCalendar(app.stored(),2026,11).split('aria-label="일별 거래처 합계"')[1];
+        assert.match(summary,/Example Agency/);
+        assert.match(summary,/80,000원/);
+        assert.doesNotMatch(summary,/Example &amp; Co/);
+        assert.equal(booking.freshRows([{...first,pickupCompany:'Different spelling'}],[first]).length,0);
+    } finally {global.document=original;}
+});
+
+test('image amount accepts proven whole-won formats and rejects ambiguous or unsafe values',()=>{
+    for (const [raw,wanted] of [['',0],[undefined,0],['0',0],['125000',125000],['₩80,000',80000],['−5,000원',-5000],['-1000',-1000]]) {
+        assert.equal(booking.readAmount(raw),wanted,raw);
+    }
+    for (const raw of ['1,2','12.5','1e5','5만원','₩','9007199254740992']) {
+        assert.equal(booking.readAmount(raw),null,raw);
+    }
+});

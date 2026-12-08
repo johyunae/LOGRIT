@@ -3,6 +3,8 @@
     const fields = [
         ['date', '날짜', 'date'], ['time', '시간', 'time'], ['people', '인원', 'number'],
         ['passengerName', '이름 (Name)', 'textarea'], ['contactPhone', '연락처 (Contact)', 'tel'],
+        ['pickupCompany', '회사명 (Company)', 'text'], ['supplier', '거래처명 (Client)', 'text'],
+        ['amount', '금액 (₩)', 'text'],
         ['departure', '출발지', 'text'], ['arrival', '도착지', 'text'], ['note', '메모', 'textarea']
     ];
     function splitContact(value) {
@@ -121,6 +123,13 @@
         }
         return bookings;
     }
+    function readAmount(value) {
+        const text = String(value ?? '').trim().replace(/^₩\s*/, '').replace(/\s*원$/, '').trim().replace(/^−/, '-');
+        if (!text) return String(value ?? '').trim() ? null : 0;
+        if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text)) return null;
+        const amount = Number(text.replace(/,/g,''));
+        return Number.isSafeInteger(amount) ? amount || 0 : null;
+    }
     function validate(bookings) {
         if (!bookings.length) throw new Error('등록할 일정을 선택해 주세요.');
         bookings.forEach((row,index)=>{
@@ -131,6 +140,7 @@
             if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(row.time)) throw new Error(`${index+1}번째 일정의 시간을 확인해 주세요.`);
             if (!row.departure.trim() || !row.arrival.trim()) throw new Error(`${index+1}번째 일정의 출발·도착지를 확인해 주세요.`);
             if (!/^\d{1,3}$/.test(String(row.people)) || Number(row.people)<1) throw new Error(`${index+1}번째 일정의 인원을 확인해 주세요.`);
+            if (readAmount(row.amount) === null) throw new Error(`${index+1}번째 일정의 금액을 원 단위 숫자로 입력해 주세요.`);
         });
         return bookings;
     }
@@ -181,6 +191,7 @@
                 if(type!=='textarea')input.type=type==='date'?'text':type;
                 if(type==='date')input.placeholder='YYYY-MM-DD';
                 if(type==='number'){input.min='1';input.max='999';}
+                if(name==='amount'){input.inputMode='decimal';input.placeholder='예: 80,000';}
                 input.className='input-field';input.value=booking[name]||'';input.setAttribute('aria-label',`${index+1}번째 ${text}`);
                 if(type==='textarea')input.rows=3;
                 if(type==='date'){
@@ -234,7 +245,7 @@
         };
         document.body.appendChild(overlay);close.focus();
     }
-    const api={splitContact,detectTable,rowBooking,readRows,validate,key,freshRows,review};
+    const api={splitContact,detectTable,rowBooking,readRows,readAmount,validate,key,freshRows,review};
     if(typeof module!=='undefined' && module.exports)module.exports=api;
     else root.LogritBookingImage=api;
 })(typeof window!=='undefined'?window:globalThis);

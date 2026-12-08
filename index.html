@@ -220,7 +220,7 @@
         .record-editor-shell h3 + span { display:none; }
 
     </style>
-    <script src="/LOGRIT/booking-image.js?v=20261125-year"></script>
+    <script src="/LOGRIT/booking-image.js?v=20261208-sales"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
 <body class="pb-40 no-scrollbar">
@@ -1925,7 +1925,8 @@
                 id:newPhotoRecordId(), date:row.date, time:row.time, people:Number(row.people),
                 departure:row.departure, arrival:row.arrival, note:row.note || '내용없음',
                 passengerName:row.passengerName || '', contactPhone:row.contactPhone || '',
-                amount:0, supplier:'미지정', color:'', extraChecks:[],
+                pickupCompany:row.pickupCompany || '',
+                amount:LogritBookingImage.readAmount(row.amount), supplier:String(row.supplier || '').trim() || '미지정', color:'', extraChecks:[],
                 cardPaymentDone:false, cardPaymentAmount:0, createdAt:now, updatedAt:now
             }));
             const next = [...db, ...records];
