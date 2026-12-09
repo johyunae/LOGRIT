@@ -39,12 +39,13 @@
         if (xs.length && width - xs[xs.length-1] > 3) xs.push(width-1);
         if (ys.length && ys[0] > 3) ys.unshift(0);
         if (ys.length && height - ys[ys.length-1] > 3) ys.push(height-1);
-        if (![11,12].includes(xs.length-1) || ys.length < 2 || ys.length === 3) return null;
+        if (![11,12].includes(xs.length-1) || ys.length < 2) return null;
         // A cropped single booking has outer borders but no header row.
         const firstRow = ys.length === 2 ? 0 : 1;
         const rows = ys.slice(firstRow,-1).map((top, i) => ({top:top+2, bottom:ys[firstRow+i+1]-2}));
         if (rows.some(row => row.bottom - row.top < 12)) return null;
-        return {xs, rows, headerBottom:firstRow ? ys[1] : null};
+        return {xs, rows, headerBottom:firstRow ? ys[1] : null,
+            singleRowHeader:ys.length === 3 ? {top:ys[0]+2, bottom:ys[1]-2} : null};
     }
     function rowBooking(cells, baseDate, previousDate, parseDate, place, terminal) {
         let date = parseDate(cells[0], baseDate);
@@ -92,31 +93,50 @@
         ctx.drawImage(img,0,0);
         const grid = detectTable(ctx.getImageData(0,0,img.width,img.height).data,img.width,img.height);
         if (!grid) return null;
+        async function readCell(row, ci, header = false) {
+            const left=grid.xs[ci]+2, width=grid.xs[ci+1]-left-2, height=row.bottom-row.top;
+            const scale=Math.min(4,2500/Math.max(width,height));
+            const crop=document.createElement('canvas');
+            crop.width=Math.ceil(width*scale)+32; crop.height=Math.ceil(height*scale)+32;
+            const cropCtx=crop.getContext('2d');
+            cropCtx.fillStyle='#fff';cropCtx.fillRect(0,0,crop.width,crop.height);
+            cropCtx.drawImage(img,left,row.top,width,height,16,16,width*scale,height*scale);
+            // Isolate colored remarks and sharpen tiny flight codes in a one-row screenshot.
+            const smallFlight = ci === 7 && grid.singleRowHeader && height < 80;
+            if (!header && (ci === 10 || smallFlight)) {
+                const data=cropCtx.getImageData(0,0,crop.width,crop.height);
+                for(let p=0;p<data.data.length;p+=4){
+                    const d = data.data, dark = Math.max(d[p],d[p+1],d[p+2]) < (smallFlight ? 175 : 160);
+                    const ink = dark || ci === 10 && d[p]>110 && d[p]>d[p+1]*1.5 && d[p]>d[p+2]*1.4;
+                    d[p]=d[p+1]=d[p+2]=ink?0:255;
+                }
+                cropCtx.putImageData(data,0,0);
+            }
+            await worker.setParameters({tessedit_pageseg_mode:header || [0,2,3,7].includes(ci)?'7':'6',
+                tessedit_char_whitelist:header?'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz':ci===2?'0123456789:：':ci===3?'0123456789':ci===7?'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ ':''});
+            const result=await worker.recognize(crop);
+            return (result?.data?.text || '').replace(/\s+/g,' ').trim();
+        }
+        // Three horizontal rules can mean a header and one booking, or two
+        // cropped data rows. Only take the single-row table path when the
+        // top row really contains booking headers in their expected columns.
+        if (grid.singleRowHeader) {
+            const header = grid.singleRowHeader;
+            if (header.bottom - header.top < 12) return null;
+            let matches = 0;
+            for (const [ci, label] of [[0,'DATE'],[4,'NAME'],[2,'TIME']]) {
+                const value = await readCell(header, ci, true);
+                if (value.toUpperCase() === label) matches++;
+                if (matches >= 2) break;
+            }
+            if (matches < 2) return null;
+        }
         const bookings = [];
         for (let r=0; r<grid.rows.length; r++) {
             const row = grid.rows[r], cells = Array(11).fill('');
             for (const ci of [0,1,2,3,4,5,6,7,10]) {
                 if (status) status.textContent = `일정 ${r+1}/${grid.rows.length}건 읽는 중…`;
-                const left=grid.xs[ci]+2, width=grid.xs[ci+1]-left-2, height=row.bottom-row.top;
-                const scale=Math.min(4,2500/Math.max(width,height));
-                const crop=document.createElement('canvas');
-                crop.width=Math.ceil(width*scale)+32; crop.height=Math.ceil(height*scale)+32;
-                const cropCtx=crop.getContext('2d');
-                cropCtx.fillStyle='#fff';cropCtx.fillRect(0,0,crop.width,crop.height);
-                cropCtx.drawImage(img,left,row.top,width,height,16,16,width*scale,height*scale);
-                // Turn colored remarks into dark text, without pulling other rows into this crop.
-                if (ci===10) {
-                    const data=cropCtx.getImageData(0,0,crop.width,crop.height);
-                    for(let p=0;p<data.data.length;p+=4){
-                        const d=data.data, ink=Math.max(d[p],d[p+1],d[p+2])<160 || d[p]>110 && d[p]>d[p+1]*1.5 && d[p]>d[p+2]*1.4;
-                        d[p]=d[p+1]=d[p+2]=ink?0:255;
-                    }
-                    cropCtx.putImageData(data,0,0);
-                }
-                await worker.setParameters({tessedit_pageseg_mode:[0,2,3,7].includes(ci)?'7':'6',
-                    tessedit_char_whitelist:ci===2?'0123456789:：':ci===3?'0123456789':ci===7?'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ ':''});
-                const result=await worker.recognize(crop);
-                cells[ci]=(result?.data?.text || '').replace(/\s+/g,' ').trim();
+                cells[ci] = await readCell(row, ci);
             }
             // Keep every detected row, even if OCR failed; the user can correct its blank fields.
             bookings.push(rowBooking(cells,baseDate,bookings[bookings.length-1]?.date,parseDate,place,terminal));

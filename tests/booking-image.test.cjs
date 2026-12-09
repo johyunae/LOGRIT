@@ -8,7 +8,7 @@ function gridImage(rowCount=2, header=true) {
     const width=1361,height=(header ? 49 : 1)+98*rowCount;
     const pixels=new Uint8ClampedArray(width*height*4).fill(255);
     const xs=[0,77,149,237,309,508,696,897,969,1066,1227,1360];
-    const ys=header ? [0,48,...Array.from({length:rowCount},(_,i)=>146+98*i)] : [0,height-1];
+    const ys=header ? [0,48,...Array.from({length:rowCount},(_,i)=>146+98*i)] : [0,...Array.from({length:rowCount},(_,i)=>98*(i+1))];
     const dark=(x,y)=>{const p=(y*width+x)*4;pixels[p]=pixels[p+1]=pixels[p+2]=0;};
     xs.forEach(x=>{for(let y=0;y<height;y++)dark(x,y);});
     ys.forEach(y=>{for(let x=0;x<width;x++)dark(x,y);});
@@ -26,8 +26,10 @@ test('the 11-column screenshot splits into two isolated data rows, excluding the
     const grid=geometry(2);assert.equal(grid.rows.length,2);assert.equal(grid.xs.length,12);
     assert.ok(grid.rows[0].top>grid.headerBottom);assert.ok(grid.rows[0].bottom<grid.rows[1].top);
 });
-test('many rows have no two-row limit; a header with one row keeps the existing import',()=>{
-    assert.equal(geometry(9).rows.length,9);assert.equal(geometry(1),null);
+test('many rows have no two-row limit; a single candidate row retains its header bounds',()=>{
+    assert.equal(geometry(9).rows.length,9);
+    assert.deepEqual(geometry(1).singleRowHeader,{top:2,bottom:46});
+    assert.deepEqual(geometry(1).rows,[{top:50,bottom:144}]);
     assert.equal(booking.detectTable(new Uint8ClampedArray(300*100*4).fill(255),300,100),null);
 });
 test('a cropped single row keeps its date separate from pickup time',()=>{
@@ -78,6 +80,37 @@ test('OCR uses a separate crop for each cell and each row, keeping even failed r
         assert.equal(rows.length,3);assert.equal(crops.length,27);
         assert.ok(crops[0][1]+crops[0][3]<crops[9][1]);assert.ok(crops[9][1]+crops[9][3]<crops[18][1]);
         assert.ok(rows.every((row,i)=>row.note.endsWith(`ROW ${i+1}`)));assert.equal(rows[2].date,'2027-01-02');
+    } finally {global.document=original;}
+});
+test('a one-booking screenshot reads NAME from a real cell and shows it separately from the remark', async () => {
+    const c=parser(),g=gridImage(1),crops=[];
+    const values=['DATE','NAME','17-Dec','THU','15:00','1','Rami Al-Nasir','Example Hotel','Incheon Airport T1','QR859','직불 계좌이체 예정'];
+    const original=global.document;
+    global.document={createElement:()=>({getContext:()=>({
+        drawImage:(...args)=>{if(args.length>3)crops.push(args.slice(1,5));},
+        fillRect(){},getImageData:()=>({data:g.pixels.slice()}),putImageData(){}
+    })})};
+    try {
+        const worker={async setParameters(){},async recognize(){return {data:{text:values.shift()}};}};
+        const [booked]=await booking.readRows({img:g,worker,baseDate:'2026-12-09',parseDate:c.readBookingDate,place:c.koreanBookingPlace,terminal:c.bookingAirportTerminal});
+        assert.deepEqual(crops[6],[311,50,195,94]);
+        assert.equal(booked.date,'2026-12-17');assert.equal(booked.time,'15:00');assert.equal(booked.people,'1');
+        assert.equal(booked.passengerName,'Rami Al-Nasir');assert.equal(booked.note,'직불 계좌이체 예정');
+        assert.match(booked.arrival,/QR859/);
+        assert.equal(values.length,0);
+        const dom=fakeDOM();global.document=dom.document;
+        booking.review([booked],()=>assert.fail('must wait for user submission'));
+        assert.equal(dom.nodes.find(n=>n.attributes['aria-label']==='1번째 이름 (Name)').value,'Rami Al-Nasir');
+    } finally {global.document=original;}
+});
+test('two cropped data rows do not drop the first row as if it were a header', async () => {
+    const c=parser(),g=gridImage(2,false),original=global.document;
+    const values=['Dec','Rami Al-Nasir',''];
+    global.document={createElement:()=>({getContext:()=>({drawImage(){},fillRect(){},getImageData:()=>({data:g.pixels})})})};
+    try {
+        const worker={async setParameters(){},async recognize(){return {data:{text:values.shift()}};}};
+        assert.equal(await booking.readRows({img:g,worker,parseDate:c.readBookingDate,place:c.koreanBookingPlace,terminal:c.bookingAirportTerminal}),null);
+        assert.equal(values.length,0);
     } finally {global.document=original;}
 });
 function saveApp(fail=false) {
