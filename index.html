@@ -220,7 +220,7 @@
         .record-editor-shell h3 + span { display:none; }
 
     </style>
-    <script src="/LOGRIT/booking-image.js?v=20261210-review"></script>
+    <script src="/LOGRIT/booking-image.js?v=20261210-names"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
 <body class="pb-40 no-scrollbar">
@@ -2308,7 +2308,7 @@
                             <label class="record-input-hint"><input type="text" id="f-time" placeholder=" " aria-label="시간 Time" title="예: 710 / Example: 710" inputmode="text" oninput="window.autoFormatTime(this); window.saveDraft();" onblur="window.formatTimeOnBlur(this); window.saveDraft();" class="input-field font-mono"><span aria-hidden="true">시간 <b class="hint-english">Time</b></span></label>
                             <label class="record-input-hint"><input type="number" id="f-people" placeholder=" " aria-label="인원 People" class="input-field"><span aria-hidden="true">인원 <b class="hint-english">People</b></span></label>
                         </div>
-                        <label class="record-input-hint"><input type="text" id="f-supplier" placeholder=" " aria-label="거래처명 Client" class="input-field"><span aria-hidden="true">거래처명 <b class="hint-english">Client</b></span></label>
+                        <label class="record-input-hint"><input type="text" id="f-supplier" placeholder=" " aria-label="거래처명 Client" class="input-field"><span aria-hidden="true">거래처명 <b class="hint-english">Client</b></span></label><div id="f-supplier-saved-names"></div>
                         
                         <div class="relative w-full text-important">
                             <label class="record-input-hint"><input type="text" id="f-amount-display" placeholder=" " aria-label="매출 Amount" title="음수 입력 가능 / Negative amounts allowed" inputmode="text" oninput="window.handleAmountInput(this); window.saveDraft();" class="input-field font-bold text-[18px] pr-10 text-important" style="color: var(--brand-color)"><span aria-hidden="true">매출 <b class="hint-english">Amount</b></span></label>
@@ -2342,7 +2342,7 @@
                             <button id="pickup-contact-change" type="button" onclick="window.usePickupContact(true)" class="underline" hidden>연락처 변경 Change Contact</button>
                         </div>
                         <input id="f-pickup-contact" type="hidden">
-                        <label class="record-input-hint"><input id="f-pickup-company" placeholder=" " aria-label="회사명 Company" type="text" class="input-field"><span aria-hidden="true">회사명 <b class="hint-english">Company</b></span></label>
+                        <label class="record-input-hint"><input id="f-pickup-company" placeholder=" " aria-label="회사명 Company" type="text" class="input-field"><span aria-hidden="true">회사명 <b class="hint-english">Company</b></span></label><div id="f-pickup-company-saved-names"></div>
                         <label class="record-input-hint"><textarea id="f-note" placeholder=" " aria-label="상세 메모 Note" rows="1" class="input-field leading-relaxed text-[16px]" onfocus="setTimeout(() => this.scrollIntoView({behavior:'smooth', block:'center'}), 250)"></textarea><span aria-hidden="true">상세 메모 <b class="hint-english">Note</b></span></label>
                         <section id="memo-photo-section" class="px-1 pt-2" aria-label="메모 아래 첨부 사진">
                             <div class="flex items-center justify-between gap-2">
@@ -2395,6 +2395,9 @@
             document.getElementById('f-passenger-name').value = legacyContact.text;
             document.getElementById('f-contact-phone').value = paymentSeed.contactPhone || legacyContact.phone;
             document.getElementById('f-pickup-company').value = paymentSeed.pickupCompany || '';
+            for (const [field, id] of [['supplier','f-supplier'],['pickupCompany','f-pickup-company']]) {
+                LogritBookingImage.mountNameChooser?.(document.getElementById(id),field,document.getElementById(id+'-saved-names'));
+            }
             document.getElementById('f-pickup-contact').value = paymentSeed.pickupContactKey || '';
             refreshPickupContact();
             window.setPickupLocation?.(paymentSeed.pickupLocation || null);

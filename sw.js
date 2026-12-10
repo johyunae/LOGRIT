@@ -1,8 +1,8 @@
-const CACHE_NAME = 'logrit-pwa-v255';
+const CACHE_NAME = 'logrit-pwa-v256';
 const APP_SHELL = [
   '/LOGRIT/',
   '/LOGRIT/index.html',
-  '/LOGRIT/booking-image.js?v=20261210-review',
+  '/LOGRIT/booking-image.js?v=20261210-names',
   '/LOGRIT/pickup-location.js?v=20261107-tmap',
   '/LOGRIT/manifest.json',
   '/LOGRIT/icon.png',

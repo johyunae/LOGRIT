@@ -277,3 +277,48 @@ test('only checked image rows are validated and errors use the original card num
         submit();assert.equal(saved.length,1);assert.equal(saved[0].time,fourth.time);
     } finally {global.document=original;}
 });
+
+test('saved company and client lists stay separate, require explicit choice and work across schedule editors', () => {
+    const dom=fakeDOM(), original=global.document, oldStorage=global.localStorage, storage=new Map();
+    global.document=dom.document;
+    global.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)};
+    try {
+        const field=dom.document.createElement('input'), container=dom.document.createElement('div');
+        booking.mountNameChooser(field,'supplier',container);
+        const button=label=>dom.nodes.find(n=>n.attributes['aria-label']===label);
+        field.value='  Test Client  ';
+        button('현재 거래처 이름 저장').onclick();
+        button('현재 거래처 이름 저장').onclick();
+        assert.equal(storage.size,1);
+        assert.deepEqual(JSON.parse([...storage.values()][0]),['Test Client']);
+
+        let saved;
+        booking.review([row()],rows=>{saved=rows;});
+        const client=button('1번째 거래처명 (Client)'), company=button('1번째 회사명 (Company)');
+        const clientSelect=button('1번째 일정 저장한 거래처 선택'), companySelect=button('1번째 일정 저장한 회사 선택');
+        assert.equal(client.value,'');
+        assert.equal(company.value,'');
+        client.dispatchEvent=company.dispatchEvent=()=>{};
+        company.value='Test Company';
+        button('1번째 일정 현재 회사 이름 저장').onclick();
+        assert.equal(storage.size,2);
+        assert.ok(companySelect.children.some(o=>o.value==='Test Company'));
+        assert.ok(!companySelect.children.some(o=>o.value==='Test Client'));
+        clientSelect.onfocus();
+        assert.ok(clientSelect.children.some(o=>o.value==='Test Client'));
+        assert.ok(!clientSelect.children.some(o=>o.value==='Test Company'));
+        assert.equal(clientSelect.value,'');
+        clientSelect.value='Test Client';clientSelect.onchange();
+        assert.equal(client.value,'Test Client');
+        button('1번째 일정 현재 거래처 이름을 목록에서 빼기').onclick();
+        assert.equal(client.value,'Test Client');
+        assert.deepEqual(JSON.parse([...storage.values()][0]),[]);
+        dom.nodes.find(n=>n.tag==='form').onsubmit({preventDefault(){}});
+        assert.equal(saved[0].supplier,'Test Client');
+        assert.equal(saved[0].pickupCompany,'Test Company');
+        assert.equal(saved[0].amount,'');
+    } finally {
+        global.document=original;
+        if(oldStorage===undefined)delete global.localStorage;else global.localStorage=oldStorage;
+    }
+});
