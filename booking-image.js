@@ -150,17 +150,18 @@
         const amount = Number(text.replace(/,/g,''));
         return Number.isSafeInteger(amount) ? amount || 0 : null;
     }
-    function validate(bookings) {
+    function validate(bookings, rowNumbers = []) {
         if (!bookings.length) throw new Error('등록할 일정을 선택해 주세요.');
         bookings.forEach((row,index)=>{
+            const rowNumber = rowNumbers[index] ?? index + 1;
             const d=new Date(row.date+'T12:00:00');
             if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !Number.isFinite(d.getTime()) ||
                 d.getFullYear()!==Number(row.date.slice(0,4)) || d.getMonth()+1!==Number(row.date.slice(5,7)) || d.getDate()!==Number(row.date.slice(8)))
-                throw new Error(`${index+1}번째 일정의 날짜를 확인해 주세요.`);
-            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(row.time)) throw new Error(`${index+1}번째 일정의 시간을 확인해 주세요.`);
-            if (!row.departure.trim() || !row.arrival.trim()) throw new Error(`${index+1}번째 일정의 출발·도착지를 확인해 주세요.`);
-            if (!/^\d{1,3}$/.test(String(row.people)) || Number(row.people)<1) throw new Error(`${index+1}번째 일정의 인원을 확인해 주세요.`);
-            if (readAmount(row.amount) === null) throw new Error(`${index+1}번째 일정의 금액을 원 단위 숫자로 입력해 주세요.`);
+                throw new Error(`${rowNumber}번째 일정의 날짜를 확인해 주세요.`);
+            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(row.time)) throw new Error(`${rowNumber}번째 일정의 시간을 확인해 주세요.`);
+            if (!row.departure.trim() || !row.arrival.trim()) throw new Error(`${rowNumber}번째 일정의 출발·도착지를 확인해 주세요.`);
+            if (!/^\d{1,3}$/.test(String(row.people)) || Number(row.people)<1) throw new Error(`${rowNumber}번째 일정의 인원을 확인해 주세요.`);
+            if (readAmount(row.amount) === null) throw new Error(`${rowNumber}번째 일정의 금액을 원 단위 숫자로 입력해 주세요.`);
         });
         return bookings;
     }
@@ -248,18 +249,19 @@
                 }
                 card.appendChild(wrap);inputs[name]=input;
             });
-            list.appendChild(card);return {selected,inputs};
+            list.appendChild(card);return {selected,inputs,rowNumber:index+1};
         });
         const error=document.createElement('p');error.className='text-sm text-red-400 my-2';error.setAttribute('role','alert');form.appendChild(error);
         const submit=document.createElement('button');submit.type='submit';submit.className='btn-primary w-full shrink-0';
         const updateCount=()=>{submit.textContent=`선택한 ${editors.filter(editor=>editor.selected.checked).length}건 등록`;};
-        editors.forEach(editor=>{editor.selected.onchange=updateCount;});updateCount();form.appendChild(submit);
+        editors.forEach(editor=>{editor.selected.onchange=()=>{error.textContent='';updateCount();};});updateCount();form.appendChild(submit);
         form.noValidate=true;
         form.onsubmit=event=>{
             event.preventDefault();if(submit.disabled)return;
             try {
-                const selected=editors.filter(editor=>editor.selected.checked).map(editor=>Object.fromEntries(fields.map(([name])=>[name,editor.inputs[name].value.trim()])));
-                validate(selected);submit.disabled=true;
+                const chosen=editors.filter(editor=>editor.selected.checked);
+                const selected=chosen.map(editor=>Object.fromEntries(fields.map(([name])=>[name,editor.inputs[name].value.trim()])));
+                validate(selected, chosen.map(editor=>editor.rowNumber));submit.disabled=true;
                 save(selected);overlay.remove();
             } catch(err) {error.textContent=err.message;submit.disabled=false;}
         };

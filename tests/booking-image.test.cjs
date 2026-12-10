@@ -257,3 +257,23 @@ test('image amount accepts proven whole-won formats and rejects ambiguous or uns
         assert.equal(booking.readAmount(raw),null,raw);
     }
 });
+
+test('only checked image rows are validated and errors use the original card numbers', () => {
+    const dom=fakeDOM(), original=global.document;
+    global.document=dom.document;
+    try {
+        let saved;
+        const good=row(), missing={...good,arrival:''};
+        const fourth={...good,time:'18:45'};
+        booking.review([missing,good,missing,fourth],rows=>{saved=rows;});
+        const form=dom.nodes.find(n=>n.tag==='form'), checks=dom.nodes.filter(n=>n.type==='checkbox');
+        const error=dom.nodes.find(n=>n.attributes.role==='alert'), submit=()=>form.onsubmit({preventDefault(){}});
+        const select=indices=>checks.forEach((c,i)=>{c.checked=indices.includes(i);c.onchange();});
+        submit();assert.match(error.textContent,/^1번째 일정의 출발·도착지/);
+        select([2]);assert.equal(error.textContent,'');
+        submit();assert.match(error.textContent,/^3번째 일정의 출발·도착지/);assert.equal(saved,undefined);
+        select([]);submit(); assert.match(error.textContent,/등록할 일정을 선택/);
+        select([3]);assert.equal(error.textContent,'');
+        submit();assert.equal(saved.length,1);assert.equal(saved[0].time,fourth.time);
+    } finally {global.document=original;}
+});
