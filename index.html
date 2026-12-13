@@ -220,7 +220,7 @@
         .record-editor-shell h3 + span { display:none; }
 
     </style>
-    <script src="/LOGRIT/booking-image.js?v=20261213-client-arrow"></script>
+    <script src="/LOGRIT/booking-image.js?v=20261213-client-only"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
 <body class="pb-40 no-scrollbar">
@@ -2347,7 +2347,7 @@
                             <button id="pickup-contact-change" type="button" onclick="window.usePickupContact(true)" class="underline" hidden>연락처 변경 Change Contact</button>
                         </div>
                         <input id="f-pickup-contact" type="hidden">
-                        <label class="record-input-hint"><input id="f-pickup-company" placeholder=" " aria-label="회사명 Company" type="text" class="input-field"><span aria-hidden="true">회사명 <b class="hint-english">Company</b></span></label><div id="f-pickup-company-saved-names"></div>
+                        <label class="record-input-hint"><input id="f-pickup-company" placeholder=" " aria-label="회사명 Company" type="text" class="input-field"><span aria-hidden="true">회사명 <b class="hint-english">Company</b></span></label>
                         <label class="record-input-hint"><textarea id="f-note" placeholder=" " aria-label="상세 메모 Note" rows="1" class="input-field leading-relaxed text-[16px]" onfocus="setTimeout(() => this.scrollIntoView({behavior:'smooth', block:'center'}), 250)"></textarea><span aria-hidden="true">상세 메모 <b class="hint-english">Note</b></span></label>
                         <section id="memo-photo-section" class="px-1 pt-2" aria-label="메모 아래 첨부 사진">
                             <div class="flex items-center justify-between gap-2">
@@ -2401,7 +2401,6 @@
             document.getElementById('f-contact-phone').value = paymentSeed.contactPhone || legacyContact.phone;
             document.getElementById('f-pickup-company').value = paymentSeed.pickupCompany || '';
             LogritBookingImage.mountClientPicker?.(document.getElementById('f-supplier'),document.getElementById('f-supplier-picker'));
-            LogritBookingImage.mountNameChooser?.(document.getElementById('f-pickup-company'),'pickupCompany',document.getElementById('f-pickup-company-saved-names'));
             document.getElementById('f-pickup-contact').value = paymentSeed.pickupContactKey || '';
             refreshPickupContact();
             window.setPickupLocation?.(paymentSeed.pickupLocation || null);
