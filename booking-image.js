@@ -263,6 +263,50 @@
         container.append(form,message,list);
         refresh();
     }
+    function mountClientPicker(input, container, prefix = '') {
+        if (!input || !container) return;
+        const key=savedNames.supplier.key;
+        const control=document.createElement('div');
+        control.className='relative grid place-items-center w-11 shrink-0 rounded-xl focus-within:ring-2 focus-within:ring-indigo-400';
+        control.style.cssText='min-height:44px;height:100%;min-width:44px';
+        const icon=document.createElement('span');
+        icon.setAttribute('aria-hidden','true');
+        icon.className='text-dim pointer-events-none';
+        icon.style.cssText='width:10px;height:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)';
+        const select=document.createElement('select');
+        select.setAttribute('aria-label',prefix+'저장한 거래처 선택');
+        select.style.cssText='position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer';
+        const getNames=()=>{
+            try {return readSavedNames(root.localStorage,key);}
+            catch (_) {return [];}
+        };
+        let shown;
+        function refresh() {
+            const values=getNames(), signature=JSON.stringify(values);
+            if (shown===signature) return;
+            shown=signature;
+            select.textContent='';
+            for (const name of ['',...values]) {
+                const option=document.createElement('option');
+                option.value=name;
+                option.textContent=name || (values.length ? '저장한 거래처 고르기' : '설정에서 거래처를 추가해 주세요');
+                select.appendChild(option);
+            }
+            select.value='';
+        }
+        select.onfocus=select.onpointerdown=refresh;
+        select.oninput=event=>event.stopPropagation();
+        select.onchange=()=>{
+            const name=select.value;
+            select.value='';
+            if (!name || !getNames().includes(name)) {refresh();return;}
+            input.value=name;
+            input.dispatchEvent(new Event('input',{bubbles:true}));
+        };
+        control.append(icon,select);
+        container.appendChild(control);
+        refresh();
+    }
     function mountNameChooser(input, field, container, prefix = '') {
         const config = savedNames[field];
         if (!config || !input || !container) return;
@@ -387,6 +431,14 @@
                     calendar.append(icon,picker);
                     row.append(input,calendar);
                     wrap.appendChild(row);
+                } else if (name==='supplier') {
+                    const clientRow=document.createElement('div');
+                    clientRow.className='flex items-end gap-1 mb-2';
+                    wrap.className='block text-sm flex-1 min-w-0';
+                    wrap.appendChild(input);clientRow.appendChild(wrap);
+                    mountClientPicker(input,clientRow,`${index+1}번째 일정 `);
+                    card.appendChild(clientRow);inputs[name]=input;
+                    return;
                 } else {
                     wrap.appendChild(input);
                 }
@@ -400,7 +452,7 @@
                     updateHint();input.addEventListener('input',updateHint);wrap.appendChild(hint);
                 }
                 card.appendChild(wrap);inputs[name]=input;
-                if (name==='pickupCompany' || name==='supplier') mountNameChooser(input,name,card,`${index+1}번째 일정 `);
+                if (name==='pickupCompany') mountNameChooser(input,name,card,`${index+1}번째 일정 `);
             });
             list.appendChild(card);return {selected,inputs,rowNumber:index+1};
         });
@@ -420,7 +472,7 @@
         };
         document.body.appendChild(overlay);close.focus();
     }
-    const api={splitContact,detectTable,rowBooking,readRows,readAmount,validate,key,freshRows,review,mountNameChooser,mountClientListSettings};
+    const api={splitContact,detectTable,rowBooking,readRows,readAmount,validate,key,freshRows,review,mountNameChooser,mountClientPicker,mountClientListSettings};
     if(typeof module!=='undefined' && module.exports)module.exports=api;
     else root.LogritBookingImage=api;
 })(typeof window!=='undefined'?window:globalThis);

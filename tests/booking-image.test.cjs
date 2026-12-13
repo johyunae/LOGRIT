@@ -310,9 +310,9 @@ test('saved company and client lists stay separate, require explicit choice and 
         assert.equal(clientSelect.value,'');
         clientSelect.value='Test Client';clientSelect.onchange();
         assert.equal(client.value,'Test Client');
-        button('1번째 일정 현재 거래처 이름을 목록에서 빼기').onclick();
-        assert.equal(client.value,'Test Client');
-        assert.deepEqual(JSON.parse([...storage.values()][0]),[]);
+        assert.equal(button('1번째 일정 현재 거래처 이름 저장'),undefined);
+        assert.equal(button('1번째 일정 현재 거래처 이름을 목록에서 빼기'),undefined);
+        assert.deepEqual(JSON.parse([...storage.values()][0]),['Test Client']);
         dom.nodes.find(n=>n.tag==='form').onsubmit({preventDefault(){}});
         assert.equal(saved[0].supplier,'Test Client');
         assert.equal(saved[0].pickupCompany,'Test Company');
@@ -346,7 +346,7 @@ test('settings manages the same exact client names used by normal entry and phot
         assert.equal(storage.get('rides'), rides);
 
         const normal=dom.document.createElement('input');
-        booking.mountNameChooser(normal,'supplier',dom.document.createElement('div'));
+        booking.mountClientPicker(normal,dom.document.createElement('div'));
         booking.review([row()],()=>assert.fail('must wait for explicit registration'));
         for (const aria of ['저장한 거래처 선택','1번째 일정 저장한 거래처 선택']) {
             const picker=find(aria);picker.onfocus();
@@ -356,6 +356,7 @@ test('settings manages the same exact client names used by normal entry and phot
         assert.equal(normal.value,'');
         assert.equal(find('1번째 거래처명 (Client)').value,'');
         assert.ok(html.includes("mountClientListSettings?.(document.getElementById('client-list-settings'))"));
+        assert.ok(html.includes("mountClientPicker?.(document.getElementById('f-supplier'),document.getElementById('f-supplier-picker'))"));
     } finally {
         global.document=original;
         if(oldStorage===undefined)delete global.localStorage;else global.localStorage=oldStorage;
