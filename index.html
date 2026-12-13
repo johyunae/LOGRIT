@@ -220,7 +220,7 @@
         .record-editor-shell h3 + span { display:none; }
 
     </style>
-    <script src="/LOGRIT/booking-image.js?v=20261210-names"></script>
+    <script src="/LOGRIT/booking-image.js?v=20261213-client-settings"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
 <body class="pb-40 no-scrollbar">
@@ -1080,6 +1080,10 @@
                 root.innerHTML = `
                     <div class="px-6 py-10 space-y-6 text-important animate-in fade-in">
                         <h2 class="text-3xl font-black mb-10">시스템 설정</h2>
+                        <section id="client-list-settings" class="p-5 bg-card rounded-3xl border border-custom space-y-3">
+                            <h3 class="font-bold text-[17px]">거래처 목록 관리</h3>
+                            <p class="text-[12px] text-dim">사진 등록과 일반 일정에서 같은 목록을 써요. 여기서 삭제해도 이미 저장한 일정과 매출은 그대로예요.</p>
+                        </section>
                         <section class="p-5 bg-card rounded-3xl border border-custom space-y-3">
                             <h3 class="font-bold text-[17px]">AI 일정 연결</h3>
                             <p id="logrit-ai-status" class="text-[13px] text-dim">AI 연결 꺼짐 · 휴대폰에 저장</p>
@@ -1135,6 +1139,7 @@
                             <button onclick="window.resetLogritData()" class="w-full p-5 text-red-500 font-bold text-center opacity-70 text-[15px] cursor-pointer bg-red-500/10 rounded-2xl border border-red-500/20">전체 데이터 초기화</button>
                         </div>
                     </div>`;
+                window.LogritBookingImage?.mountClientListSettings?.(document.getElementById('client-list-settings'));
             }
             if (window.lucide) lucide.createIcons();
         }

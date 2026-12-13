@@ -322,3 +322,42 @@ test('saved company and client lists stay separate, require explicit choice and 
         if(oldStorage===undefined)delete global.localStorage;else global.localStorage=oldStorage;
     }
 });
+
+test('settings manages the same exact client names used by normal entry and photo review without touching rides or companies', () => {
+    const dom=fakeDOM(),original=global.document,oldStorage=global.localStorage;
+    const clientKey='logrit_saved_client_names_v1', companyKey='logrit_saved_company_names_v1';
+    const rides=JSON.stringify([{supplier:'예전 거래처',amount:80000}]);
+    const storage=new Map([[clientKey,JSON.stringify(['예전 거래처'])],[companyKey,JSON.stringify(['예시 회사'])],['rides',rides]]);
+    global.document=dom.document;
+    global.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)};
+    try {
+        const settings=dom.document.createElement('section');
+        booking.mountClientListSettings(settings);
+        const find=aria=>dom.nodes.filter(n=>n.attributes['aria-label']===aria).at(-1);
+        const input=find('추가할 거래처명'), form=settings.children.find(n=>n.tag==='form');
+        const submit=value=>{input.value=value;form.onsubmit({preventDefault(){}});};
+        assert.ok(find('예전 거래처 목록에서 삭제'));
+        submit('  예시  여행  ');assert.equal(input.value,'');
+        submit('예시  여행');submit('미지정');submit('   ');
+        assert.deepEqual(JSON.parse(storage.get(clientKey)),['예전 거래처','예시  여행']);
+        find('예전 거래처 목록에서 삭제').onclick();
+        assert.deepEqual(JSON.parse(storage.get(clientKey)),['예시  여행']);
+        assert.deepEqual(JSON.parse(storage.get(companyKey)),['예시 회사']);
+        assert.equal(storage.get('rides'), rides);
+
+        const normal=dom.document.createElement('input');
+        booking.mountNameChooser(normal,'supplier',dom.document.createElement('div'));
+        booking.review([row()],()=>assert.fail('must wait for explicit registration'));
+        for (const aria of ['저장한 거래처 선택','1번째 일정 저장한 거래처 선택']) {
+            const picker=find(aria);picker.onfocus();
+            assert.deepEqual(picker.children.map(n=>n.value),['','예시  여행']);
+            assert.equal(picker.value,'');
+        }
+        assert.equal(normal.value,'');
+        assert.equal(find('1번째 거래처명 (Client)').value,'');
+        assert.ok(html.includes("mountClientListSettings?.(document.getElementById('client-list-settings'))"));
+    } finally {
+        global.document=original;
+        if(oldStorage===undefined)delete global.localStorage;else global.localStorage=oldStorage;
+    }
+});

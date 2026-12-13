@@ -191,6 +191,78 @@
         return Array.isArray(values) ? [...new Set(values.filter(value => typeof value === 'string')
             .map(value => value.trim()).filter(Boolean))] : [];
     }
+    function updateSavedNames(storage, field, rawName, adding) {
+        const {key} = savedNames[field];
+        const name = rawName.trim();
+        if (!name || field === 'supplier' && name === '미지정') return 'invalid';
+        const values = readSavedNames(storage,key);
+        if (adding && values.includes(name)) return 'duplicate';
+        if (!adding && !values.includes(name)) return 'missing';
+        storage.setItem(key,JSON.stringify(adding ? [...values,name] : values.filter(value=>value!==name)));
+        return 'changed';
+    }
+    function mountClientListSettings(container) {
+        if (!container) return;
+        const form=document.createElement('form');
+        form.className='flex items-stretch gap-2';
+        const input=document.createElement('input');
+        input.type='text';
+        input.autocomplete='off';
+        input.className='input-field flex-1 min-w-0';
+        input.placeholder='거래처명 입력';
+        input.setAttribute('aria-label','추가할 거래처명');
+        const add=document.createElement('button');
+        add.type='submit';
+        add.className='btn-copy px-4 rounded-xl font-bold shrink-0';
+        add.textContent='추가';
+        form.append(input,add);
+        const message=document.createElement('p');
+        message.className='text-xs text-dim';
+        message.setAttribute('role','status');
+        const list=document.createElement('ul');
+        list.className='space-y-2';
+        list.setAttribute('aria-label','저장한 거래처 목록');
+        function refresh() {
+            list.textContent='';
+            let values;
+            try {values=readSavedNames(root.localStorage,savedNames.supplier.key);}
+            catch (_) {message.textContent='저장한 거래처를 불러오지 못했어요.';return;}
+            if (!values.length) {
+                const empty=document.createElement('li');
+                empty.className='text-sm text-dim';
+                empty.textContent='저장한 거래처가 없어요.';
+                list.appendChild(empty);
+                return;
+            }
+            for (const name of values) {
+                const row=document.createElement('li'), label=document.createElement('span'), remove=document.createElement('button');
+                row.className='flex items-center justify-between gap-3 bg-sub rounded-xl px-3 py-2';
+                label.className='min-w-0 break-words';
+                label.textContent=name;
+                remove.type='button';
+                remove.className='shrink-0 rounded-xl px-3 py-2 text-sm font-bold text-red-400';
+                remove.textContent='삭제';
+                remove.setAttribute('aria-label',name+' 목록에서 삭제');
+                remove.onclick=()=>changeList(name,false);
+                row.append(label,remove);
+                list.appendChild(row);
+            }
+        }
+        function changeList(name, adding) {
+            let result;
+            try {result=updateSavedNames(root.localStorage,'supplier',name,adding);}
+            catch (_) {message.textContent='거래처 목록을 저장하지 못했어요.';return;}
+            if (result==='invalid') {message.textContent='거래처 이름을 입력해 주세요.';return;}
+            if (result==='duplicate') {message.textContent='이미 저장한 거래처예요.';return;}
+            if (adding) input.value='';
+            message.textContent=adding ? '거래처를 저장했어요.' : '목록에서만 삭제했어요.';
+            refresh();
+            if (!adding) add.focus();
+        }
+        form.onsubmit=event=>{event.preventDefault();changeList(input.value,true);};
+        container.append(form,message,list);
+        refresh();
+    }
     function mountNameChooser(input, field, container, prefix = '') {
         const config = savedNames[field];
         if (!config || !input || !container) return;
@@ -230,19 +302,10 @@
             remove.disabled=!values.includes(input.value.trim());
         }
         function changeList(adding) {
-            const name=input.value.trim();
-            if (!name || field==='supplier' && name==='미지정') {
-                message.textContent=label+' 이름을 먼저 입력해 주세요.';
-                return;
-            }
             try {
-                const storage=root.localStorage;
-                const values=readSavedNames(storage,key);
-                if (adding && values.includes(name)) {
-                    message.textContent='이미 목록에 있어요.';
-                    return;
-                }
-                storage.setItem(key,JSON.stringify(adding ? [...values,name] : values.filter(value=>value!==name)));
+                const result=updateSavedNames(root.localStorage,field,input.value,adding);
+                if (result==='invalid') {message.textContent=label+' 이름을 먼저 입력해 주세요.';return;}
+                if (result==='duplicate') {message.textContent='이미 목록에 있어요.';return;}
                 message.textContent=adding ? '목록에 저장했어요.' : '목록에서만 뺐어요.';
                 refresh();
             } catch (_) {
@@ -357,7 +420,7 @@
         };
         document.body.appendChild(overlay);close.focus();
     }
-    const api={splitContact,detectTable,rowBooking,readRows,readAmount,validate,key,freshRows,review,mountNameChooser};
+    const api={splitContact,detectTable,rowBooking,readRows,readAmount,validate,key,freshRows,review,mountNameChooser,mountClientListSettings};
     if(typeof module!=='undefined' && module.exports)module.exports=api;
     else root.LogritBookingImage=api;
 })(typeof window!=='undefined'?window:globalThis);
