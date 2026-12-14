@@ -137,6 +137,7 @@ function fakeDOM() {
     const nodes=[];
     function createElement(tag) {
         const node={tag,children:[],style:{},value:'',disabled:false,attributes:{},
+            set textContent(value){this.text=value;this.children=[];},get textContent(){return this.text;},
             append(...children){this.children.push(...children);},appendChild(child){this.append(child);},
             setAttribute(k,v){this.attributes[k]=v;},addEventListener(){},focus(){},remove(){this.removed=true;}};
         nodes.push(node);return node;
@@ -278,7 +279,7 @@ test('only checked image rows are validated and errors use the original card num
     } finally {global.document=original;}
 });
 
-test('photo review keeps manual company entry but shows only the client chooser', () => {
+test('photo review chooses company and client independently and still permits manual company entry', () => {
     const dom=fakeDOM(), original=global.document, oldStorage=global.localStorage;
     const storage=new Map([['logrit_saved_client_names_v1','["Test Client"]'],['logrit_saved_company_names_v1','["Old Company"]']]);
     global.document=dom.document;
@@ -289,7 +290,9 @@ test('photo review keeps manual company entry but shows only the client chooser'
         const field=label=>dom.nodes.find(n=>n.attributes['aria-label']===label);
         const company=field('1번째 회사명 (Company)'),client=field('1번째 거래처명 (Client)');
         const clientSelect=field('1번째 일정 저장한 거래처 선택');
-        assert.equal(dom.nodes.filter(n=>n.tag==='select').length,1);
+        const companySelect=field('1번째 일정 저장한 회사 선택');
+        assert.equal(dom.nodes.filter(n=>n.tag==='select').length,2);
+        assert.deepEqual(companySelect.children.map(o=>o.value),['','Old Company']);
         assert.deepEqual(clientSelect.children.map(o=>o.value),['','Test Client']);
         assert.equal(company.value,'');
         assert.equal(client.value,'');
@@ -297,12 +300,16 @@ test('photo review keeps manual company entry but shows only the client chooser'
         clientSelect.value='Test Client';clientSelect.onchange();
         assert.equal(client.value,'Test Client');
         assert.equal(company.value,'');
+        company.dispatchEvent=()=>{};
+        companySelect.value='Old Company';companySelect.onchange();
+        assert.equal(company.value,'Old Company');
+        assert.equal(client.value,'Test Client');
         company.value='Manual Company';
         dom.nodes.find(n=>n.tag==='form').onsubmit({preventDefault(){}});
         assert.equal(saved[0].supplier,'Test Client');
         assert.equal(saved[0].pickupCompany,'Manual Company');
         assert.ok(html.includes('id="f-pickup-company"'));
-        assert.ok(!html.includes('f-pickup-company-saved-names'));
+        assert.ok(html.includes("mountCompanyPicker?.(document.getElementById('f-pickup-company'),document.getElementById('f-company-picker'))"));
     } finally {
         global.document=original;
         if(oldStorage===undefined)delete global.localStorage;else global.localStorage=oldStorage;
@@ -342,6 +349,52 @@ test('settings manages the same exact client names used by normal entry and phot
         assert.equal(find('1번째 거래처명 (Client)').value,'');
         assert.ok(html.includes("mountClientListSettings?.(document.getElementById('client-list-settings'))"));
         assert.ok(html.includes("mountClientPicker?.(document.getElementById('f-supplier'),document.getElementById('f-supplier-picker'))"));
+    } finally {
+        global.document=original;
+        if(oldStorage===undefined)delete global.localStorage;else global.localStorage=oldStorage;
+    }
+});
+
+
+test('company settings restores old names and shares changes with both pickers without changing rides or clients', () => {
+    const dom=fakeDOM(),original=global.document,oldStorage=global.localStorage;
+    const clientKey='logrit_saved_client_names_v1', companyKey='logrit_saved_company_names_v1';
+    const rides=JSON.stringify([{pickupCompany:'기존 회사',supplier:'기존 거래처',amount:80000}]);
+    const storage=new Map([[clientKey,JSON.stringify(['기존 거래처'])],[companyKey,JSON.stringify(['기존 회사'])],['rides',rides]]);
+    global.document=dom.document;
+    global.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)};
+    try {
+        const settings=dom.document.createElement('section');
+        booking.mountCompanyListSettings(settings);
+        const find=aria=>dom.nodes.filter(n=>n.attributes['aria-label']===aria).at(-1);
+        const input=find('추가할 회사명'), form=settings.children.find(n=>n.tag==='form');
+        const submit=value=>{input.value=value;form.onsubmit({preventDefault(){}});};
+        const normal=dom.document.createElement('input');
+        normal.value='직접 입력';
+        normal.dispatchEvent=()=>{};
+        booking.mountCompanyPicker(normal,dom.document.createElement('div'));
+        booking.review([row()],()=>assert.fail('must wait for explicit registration'));
+        assert.ok(find('기존 회사 목록에서 삭제'));
+        submit(' 새  회사 ');submit('새  회사');submit('   ');
+        assert.deepEqual(JSON.parse(storage.get(companyKey)),['기존 회사','새  회사']);
+        find('기존 회사 목록에서 삭제').onclick();
+        assert.equal(normal.value,'직접 입력');
+        for (const aria of ['저장한 회사 선택','1번째 일정 저장한 회사 선택']) {
+            const picker=find(aria);picker.onfocus();
+            assert.deepEqual(picker.children.map(n=>n.value),['','새  회사']);
+            assert.equal(picker.value,'');
+        }
+        const normalPicker=find('저장한 회사 선택');
+        normalPicker.value='새  회사';normalPicker.onchange();
+        find('새  회사 목록에서 삭제').onclick();
+        normalPicker.onpointerdown();
+        assert.equal(normal.value,'새  회사');
+        assert.equal(find('1번째 회사명 (Company)').value,'');
+        assert.deepEqual(normalPicker.children.map(n=>n.value),['']);
+        assert.match(normalPicker.children[0].textContent,/설정에서 회사/);
+        assert.deepEqual(JSON.parse(storage.get(clientKey)),['기존 거래처']);
+        assert.equal(storage.get('rides'),rides);
+        assert.ok(html.includes("mountCompanyListSettings?.(document.getElementById('company-list-settings'))"));
     } finally {
         global.document=original;
         if(oldStorage===undefined)delete global.localStorage;else global.localStorage=oldStorage;

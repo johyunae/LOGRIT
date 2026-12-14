@@ -220,7 +220,7 @@
         .record-editor-shell h3 + span { display:none; }
 
     </style>
-    <script src="/LOGRIT/booking-image.js?v=20261213-client-only"></script>
+    <script src="/LOGRIT/booking-image.js?v=20261214-company-arrow"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
 <body class="pb-40 no-scrollbar">
@@ -1084,6 +1084,10 @@
                             <h3 class="font-bold text-[17px]">거래처 목록 관리</h3>
                             <p class="text-[12px] text-dim">사진 등록과 일반 일정에서 같은 목록을 써요. 여기서 삭제해도 이미 저장한 일정과 매출은 그대로예요.</p>
                         </section>
+                        <section id="company-list-settings" class="p-5 bg-card rounded-3xl border border-custom space-y-3">
+                            <h3 class="font-bold text-[17px]">회사 목록 관리</h3>
+                            <p class="text-[12px] text-dim">회사명은 거래처명과 따로 관리해요. 목록에서 지워도 이미 저장한 일정은 그대로예요.</p>
+                        </section>
                         <section class="p-5 bg-card rounded-3xl border border-custom space-y-3">
                             <h3 class="font-bold text-[17px]">AI 일정 연결</h3>
                             <p id="logrit-ai-status" class="text-[13px] text-dim">AI 연결 꺼짐 · 휴대폰에 저장</p>
@@ -1140,6 +1144,7 @@
                         </div>
                     </div>`;
                 window.LogritBookingImage?.mountClientListSettings?.(document.getElementById('client-list-settings'));
+                window.LogritBookingImage?.mountCompanyListSettings?.(document.getElementById('company-list-settings'));
             }
             if (window.lucide) lucide.createIcons();
         }
@@ -2347,7 +2352,7 @@
                             <button id="pickup-contact-change" type="button" onclick="window.usePickupContact(true)" class="underline" hidden>연락처 변경 Change Contact</button>
                         </div>
                         <input id="f-pickup-contact" type="hidden">
-                        <label class="record-input-hint"><input id="f-pickup-company" placeholder=" " aria-label="회사명 Company" type="text" class="input-field"><span aria-hidden="true">회사명 <b class="hint-english">Company</b></span></label>
+                        <div class="flex items-stretch gap-1"><label class="record-input-hint flex-1 min-w-0"><input id="f-pickup-company" placeholder=" " aria-label="회사명 Company" type="text" class="input-field"><span aria-hidden="true">회사명 <b class="hint-english">Company</b></span></label><div id="f-company-picker"></div></div>
                         <label class="record-input-hint"><textarea id="f-note" placeholder=" " aria-label="상세 메모 Note" rows="1" class="input-field leading-relaxed text-[16px]" onfocus="setTimeout(() => this.scrollIntoView({behavior:'smooth', block:'center'}), 250)"></textarea><span aria-hidden="true">상세 메모 <b class="hint-english">Note</b></span></label>
                         <section id="memo-photo-section" class="px-1 pt-2" aria-label="메모 아래 첨부 사진">
                             <div class="flex items-center justify-between gap-2">
@@ -2401,6 +2406,7 @@
             document.getElementById('f-contact-phone').value = paymentSeed.contactPhone || legacyContact.phone;
             document.getElementById('f-pickup-company').value = paymentSeed.pickupCompany || '';
             LogritBookingImage.mountClientPicker?.(document.getElementById('f-supplier'),document.getElementById('f-supplier-picker'));
+            LogritBookingImage.mountCompanyPicker?.(document.getElementById('f-pickup-company'),document.getElementById('f-company-picker'));
             document.getElementById('f-pickup-contact').value = paymentSeed.pickupContactKey || '';
             refreshPickupContact();
             window.setPickupLocation?.(paymentSeed.pickupLocation || null);

@@ -182,32 +182,35 @@
             return true;
         });
     }
-    const CLIENT_NAMES_KEY = 'logrit_saved_client_names_v1';
+    const nameLists = {
+        client:{key:'logrit_saved_client_names_v1', label:'거래처', rejectUnassigned:true},
+        company:{key:'logrit_saved_company_names_v1', label:'회사'}
+    };
     function readSavedNames(storage, key) {
         const values = JSON.parse(storage.getItem(key) || '[]');
         return Array.isArray(values) ? [...new Set(values.filter(value => typeof value === 'string')
             .map(value => value.trim()).filter(Boolean))] : [];
     }
-    function updateSavedClientNames(storage, rawName, adding) {
-        const key = CLIENT_NAMES_KEY;
+    function updateSavedNames(storage, {key,rejectUnassigned}, rawName, adding) {
         const name = rawName.trim();
-        if (!name || name === '미지정') return 'invalid';
+        if (!name || (rejectUnassigned && name === '미지정')) return 'invalid';
         const values = readSavedNames(storage,key);
         if (adding && values.includes(name)) return 'duplicate';
         if (!adding && !values.includes(name)) return 'missing';
         storage.setItem(key,JSON.stringify(adding ? [...values,name] : values.filter(value=>value!==name)));
         return 'changed';
     }
-    function mountClientListSettings(container) {
+    function mountNameListSettings(container, config) {
         if (!container) return;
+        const {key,label:kind}=config;
         const form=document.createElement('form');
         form.className='flex items-stretch gap-2';
         const input=document.createElement('input');
         input.type='text';
         input.autocomplete='off';
         input.className='input-field flex-1 min-w-0';
-        input.placeholder='거래처명 입력';
-        input.setAttribute('aria-label','추가할 거래처명');
+        input.placeholder=kind+'명 입력';
+        input.setAttribute('aria-label','추가할 '+kind+'명');
         const add=document.createElement('button');
         add.type='submit';
         add.className='btn-copy px-4 rounded-xl font-bold shrink-0';
@@ -218,16 +221,16 @@
         message.setAttribute('role','status');
         const list=document.createElement('ul');
         list.className='space-y-2';
-        list.setAttribute('aria-label','저장한 거래처 목록');
+        list.setAttribute('aria-label','저장한 '+kind+' 목록');
         function refresh() {
             list.textContent='';
             let values;
-            try {values=readSavedNames(root.localStorage,CLIENT_NAMES_KEY);}
-            catch (_) {message.textContent='저장한 거래처를 불러오지 못했어요.';return;}
+            try {values=readSavedNames(root.localStorage,key);}
+            catch (_) {message.textContent='저장한 '+kind+' 목록을 불러오지 못했어요.';return;}
             if (!values.length) {
                 const empty=document.createElement('li');
                 empty.className='text-sm text-dim';
-                empty.textContent='저장한 거래처가 없어요.';
+                empty.textContent='저장한 '+kind+' 이름이 없어요.';
                 list.appendChild(empty);
                 return;
             }
@@ -247,12 +250,12 @@
         }
         function changeList(name, adding) {
             let result;
-            try {result=updateSavedClientNames(root.localStorage,name,adding);}
-            catch (_) {message.textContent='거래처 목록을 저장하지 못했어요.';return;}
-            if (result==='invalid') {message.textContent='거래처 이름을 입력해 주세요.';return;}
-            if (result==='duplicate') {message.textContent='이미 저장한 거래처예요.';return;}
+            try {result=updateSavedNames(root.localStorage,config,name,adding);}
+            catch (_) {message.textContent=kind+' 목록을 저장하지 못했어요.';return;}
+            if (result==='invalid') {message.textContent=kind+' 이름을 입력해 주세요.';return;}
+            if (result==='duplicate') {message.textContent='이미 저장한 이름이에요.';return;}
             if (adding) input.value='';
-            message.textContent=adding ? '거래처를 저장했어요.' : '목록에서만 삭제했어요.';
+            message.textContent=adding ? '이름을 저장했어요.' : '목록에서만 삭제했어요.';
             refresh();
             if (!adding) add.focus();
         }
@@ -260,9 +263,8 @@
         container.append(form,message,list);
         refresh();
     }
-    function mountClientPicker(input, container, prefix = '') {
+    function mountNamePicker(input, container, {key,label}, prefix = '') {
         if (!input || !container) return;
-        const key=CLIENT_NAMES_KEY;
         const control=document.createElement('div');
         control.className='relative grid place-items-center w-11 shrink-0 rounded-xl focus-within:ring-2 focus-within:ring-indigo-400';
         control.style.cssText='min-height:44px;height:100%;min-width:44px';
@@ -271,7 +273,7 @@
         icon.className='text-dim pointer-events-none';
         icon.style.cssText='width:10px;height:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)';
         const select=document.createElement('select');
-        select.setAttribute('aria-label',prefix+'저장한 거래처 선택');
+        select.setAttribute('aria-label',prefix+'저장한 '+label+' 선택');
         select.style.cssText='position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer';
         const getNames=()=>{
             try {return readSavedNames(root.localStorage,key);}
@@ -286,7 +288,7 @@
             for (const name of ['',...values]) {
                 const option=document.createElement('option');
                 option.value=name;
-                option.textContent=name || (values.length ? '저장한 거래처 고르기' : '설정에서 거래처를 추가해 주세요');
+                option.textContent=name || (values.length ? '저장한 '+label+' 고르기' : '설정에서 '+label+' 이름을 추가해 주세요');
                 select.appendChild(option);
             }
             select.value='';
@@ -304,6 +306,10 @@
         container.appendChild(control);
         refresh();
     }
+    const mountClientPicker=(input,container,prefix)=>mountNamePicker(input,container,nameLists.client,prefix);
+    const mountCompanyPicker=(input,container,prefix)=>mountNamePicker(input,container,nameLists.company,prefix);
+    const mountClientListSettings=container=>mountNameListSettings(container,nameLists.client);
+    const mountCompanyListSettings=container=>mountNameListSettings(container,nameLists.company);
     function review(bookings, save) {
         document.getElementById('booking-image-review')?.remove();
         const overlay=document.createElement('div');
@@ -357,13 +363,13 @@
                     calendar.append(icon,picker);
                     row.append(input,calendar);
                     wrap.appendChild(row);
-                } else if (name==='supplier') {
-                    const clientRow=document.createElement('div');
-                    clientRow.className='flex items-end gap-1 mb-2';
+                } else if (name==='supplier' || name==='pickupCompany') {
+                    const pickerRow=document.createElement('div');
+                    pickerRow.className='flex items-end gap-1 mb-2';
                     wrap.className='block text-sm flex-1 min-w-0';
-                    wrap.appendChild(input);clientRow.appendChild(wrap);
-                    mountClientPicker(input,clientRow,`${index+1}번째 일정 `);
-                    card.appendChild(clientRow);inputs[name]=input;
+                    wrap.appendChild(input);pickerRow.appendChild(wrap);
+                    (name==='supplier' ? mountClientPicker : mountCompanyPicker)(input,pickerRow,`${index+1}번째 일정 `);
+                    card.appendChild(pickerRow);inputs[name]=input;
                     return;
                 } else {
                     wrap.appendChild(input);
@@ -397,7 +403,7 @@
         };
         document.body.appendChild(overlay);close.focus();
     }
-    const api={splitContact,detectTable,rowBooking,readRows,readAmount,validate,key,freshRows,review,mountClientPicker,mountClientListSettings};
+    const api={splitContact,detectTable,rowBooking,readRows,readAmount,validate,key,freshRows,review,mountClientPicker,mountCompanyPicker,mountClientListSettings,mountCompanyListSettings};
     if(typeof module!=='undefined' && module.exports)module.exports=api;
     else root.LogritBookingImage=api;
 })(typeof window!=='undefined'?window:globalThis);
