@@ -103,11 +103,11 @@
             cropCtx.drawImage(img,left,row.top,width,height,16,16,width*scale,height*scale);
             // Isolate colored remarks and sharpen tiny flight codes in a one-row screenshot.
             const smallFlight = ci === 7 && grid.singleRowHeader && height < 80;
-            if (!header && (ci === 10 || smallFlight)) {
+            if (header || ci === 10 || smallFlight) {
                 const data=cropCtx.getImageData(0,0,crop.width,crop.height);
                 for(let p=0;p<data.data.length;p+=4){
-                    const d = data.data, dark = Math.max(d[p],d[p+1],d[p+2]) < (smallFlight ? 175 : 160);
-                    const ink = dark || ci === 10 && d[p]>110 && d[p]>d[p+1]*1.5 && d[p]>d[p+2]*1.4;
+                    const d = data.data, dark = Math.max(d[p],d[p+1],d[p+2]) < (header ? 120 : smallFlight ? 175 : 160);
+                    const ink = dark || !header && ci === 10 && d[p]>110 && d[p]>d[p+1]*1.5 && d[p]>d[p+2]*1.4;
                     d[p]=d[p+1]=d[p+2]=ink?0:255;
                 }
                 cropCtx.putImageData(data,0,0);
@@ -124,9 +124,9 @@
             const header = grid.singleRowHeader;
             if (header.bottom - header.top < 12) return null;
             let matches = 0;
-            for (const [ci, label] of [[0,'DATE'],[4,'NAME'],[2,'TIME']]) {
+            for (const [ci, label] of [[0,'DATE'],[4,'NAME'],[2,'TIME'],[1,'DAY'],[3,'PAXNO'],[5,'FROM'],[6,'TO'],[7,'FLIGHT'],[10,'REMARK']]) {
                 const value = await readCell(header, ci, true);
-                if (value.toUpperCase() === label) matches++;
+                if (value.replace(/\s+/g,'').toUpperCase() === label) matches++;
                 if (matches >= 2) break;
             }
             if (matches < 2) return null;
@@ -142,6 +142,12 @@
             bookings.push(rowBooking(cells,baseDate,bookings[bookings.length-1]?.date,parseDate,place,terminal));
         }
         return bookings;
+    }
+    function looksLikeDispatchTable(text) {
+        const tokens=new Set((String(text || '').toUpperCase().match(/[A-Z]+/g) || []));
+        const headings=['DATE','DAY','TIME','NAME','FROM','TO','PAX','FLIGHT','REMARK'];
+        return tokens.has('DATE') && (tokens.has('PAX') || tokens.has('REMARK') || tokens.has('FLIGHT'))
+            && headings.filter(word=>tokens.has(word)).length >= 5;
     }
     function readAmount(value) {
         const text = String(value ?? '').trim().replace(/^₩\s*/, '').replace(/\s*원$/, '').trim().replace(/^−/, '-');
@@ -403,7 +409,7 @@
         };
         document.body.appendChild(overlay);close.focus();
     }
-    const api={splitContact,detectTable,rowBooking,readRows,readAmount,validate,key,freshRows,review,mountClientPicker,mountCompanyPicker,mountClientListSettings,mountCompanyListSettings};
+    const api={splitContact,detectTable,rowBooking,readRows,looksLikeDispatchTable,readAmount,validate,key,freshRows,review,mountClientPicker,mountCompanyPicker,mountClientListSettings,mountCompanyListSettings};
     if(typeof module!=='undefined' && module.exports)module.exports=api;
     else root.LogritBookingImage=api;
 })(typeof window!=='undefined'?window:globalThis);

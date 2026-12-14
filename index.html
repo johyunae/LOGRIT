@@ -220,7 +220,7 @@
         .record-editor-shell h3 + span { display:none; }
 
     </style>
-    <script src="/LOGRIT/booking-image.js?v=20261214-company-arrow"></script>
+    <script src="/LOGRIT/booking-image.js?v=20261214-dispatch-headers"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
 <body class="pb-40 no-scrollbar">
@@ -2173,6 +2173,10 @@
                         showToast(unread.length ? unread.join('·')+'을 읽지 못했습니다. 빈칸을 확인해 주세요.' : '표의 각 칸을 구분해 자동 입력했습니다. 내용을 확인해 주세요.');
                         return;
                     }
+                }
+                if (window.LogritBookingImage?.looksLikeDispatchTable(text)) {
+                    if(status)status.textContent='배차표의 칸을 구분하지 못했어요. 표 전체가 보이는 원본 이미지로 다시 시도해 주세요.';
+                    return;
                 }
                 window.parseAutoInputText(text,imageRemark,true);
             } catch(err){console.error(err);if(status)status.textContent='이미지를 읽지 못했습니다. 다른 이미지로 다시 시도해 주세요.';}

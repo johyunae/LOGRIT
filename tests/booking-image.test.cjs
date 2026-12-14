@@ -105,8 +105,8 @@ test('a one-booking screenshot reads NAME from a real cell and shows it separate
 });
 test('two cropped data rows do not drop the first row as if it were a header', async () => {
     const c=parser(),g=gridImage(2,false),original=global.document;
-    const values=['Dec','Rami Al-Nasir',''];
-    global.document={createElement:()=>({getContext:()=>({drawImage(){},fillRect(){},getImageData:()=>({data:g.pixels})})})};
+    const values=['Dec','Rami Al-Nasir','','','','','','',''];
+    global.document={createElement:()=>({getContext:()=>({drawImage(){},fillRect(){},getImageData:()=>({data:g.pixels.slice()}),putImageData(){}})})};
     try {
         const worker={async setParameters(){},async recognize(){return {data:{text:values.shift()}};}};
         assert.equal(await booking.readRows({img:g,worker,parseDate:c.readBookingDate,place:c.koreanBookingPlace,terminal:c.bookingAirportTerminal}),null);
@@ -399,4 +399,48 @@ test('company settings restores old names and shares changes with both pickers w
         global.document=original;
         if(oldStorage===undefined)delete global.localStorage;else global.localStorage=oldStorage;
     }
+});
+
+test('contrasty headers tolerate a filter glyph in DATE and still open a single train ride for review',async()=>{
+    const c=parser(),g=gridImage(1),original=global.document;
+    const values=['DATE Y','NAME','TIME','14-Dec','MON','16:35','1','Example Passenger','Busan KTX Station -> Meet driver in front of Toyoko-Inn Hotel','Hotel Stay On, Geoje','KTX041','프로젝트 매니저'];
+    let processed=0;
+    global.document={createElement:()=>({getContext:()=>({drawImage(){},fillRect(){},
+        getImageData:()=>({data:g.pixels.slice()}),putImageData(){processed++;}
+    })})};
+    try {
+        const worker={async setParameters(){},async recognize(){
+            if(values.length>=10) assert.ok(processed===13-values.length,'normalize the header before reading');
+            return {data:{text:values.shift()}};
+        }};
+        const [ride]=await booking.readRows({img:g,worker,baseDate:'2026-12-14',parseDate:c.readBookingDate,place:c.koreanBookingPlace,terminal:c.bookingAirportTerminal});
+        assert.equal(ride.date,'2026-12-14');
+        assert.equal(ride.time,'16:35');
+        assert.equal(ride.people,'1');
+        assert.equal(ride.passengerName,'Example Passenger');
+        assert.match(ride.departure,/Busan KTX Station.*Toyoko-Inn Hotel/);
+        assert.equal(ride.arrival,'Hotel Stay On, Geoje');
+        assert.equal(ride.note,'프로젝트 매니저');
+        assert.equal(ride.contactPhone,'');
+        assert.equal(values.length,0);
+    } finally {global.document=original;}
+});
+
+test('failed table reading does not put OCR headings into the schedule memo',async()=>{
+    const app=vm.createContext({LogritBookingImage:{...booking,async readRows(){return null;}},createImageBitmap:async()=>({width:1846}),
+        readBookingDate(){},koreanBookingPlace(){},bookingAirportTerminal(){},parseAutoInputText:(...args)=>calls.push(args),
+        document:{getElementById:id=>id==='auto-image-status'?status:{value:'2026-12-14'}},console});
+    const status={textContent:''};
+    const calls=[];
+    const file={};
+    let input='DATE\nDAY\nTIME\nNAME\nFROM\nTO\nDRIVERINFO\nREMARK\nPAX NO\nFLIGHT FLTTIME';
+    app.Tesseract={async createWorker(){return {async setParameters(){},async recognize(){return {data:{text:input}};},async terminate(){}};}};
+    vm.runInContext('window=globalThis;'+html.slice(html.indexOf('        window.handleAutoInputImage ='),html.indexOf('        // In-page date selection')),app);
+    await app.handleAutoInputImage({target:{files:[file]}});
+    assert.match(status.textContent,/배차표의 칸을 구분하지 못했어요/);
+    assert.equal(calls.length,0);
+    input='12/14 16:35\n부산역\n호텔';
+    await app.handleAutoInputImage({target:{files:[file]}});
+    assert.equal(calls.length,1);
+    assert.equal(calls[0][0],input);
 });
