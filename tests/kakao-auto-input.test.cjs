@@ -12,12 +12,11 @@ function runAutoInput(raw) {
         if (!fields.has(id)) fields.set(id, {value: ''});
         return fields.get(id);
     }};
-    const window = {saveDraft() {},LogritBookingImage:booking};
+    const window = {saveDraft() {}};
     const ctx = vm.createContext({document, window, LogritBookingImage: booking, showToast() {}});
     vm.runInContext(html.slice(html.indexOf('        function readBookingDate'), html.indexOf('        window.saveImageBookings')), ctx);
-    vm.runInContext(html.slice(html.indexOf('        function displayedRoute('),html.indexOf('        function renderItemCard(')),ctx);
     window.parseAutoInputText(raw);
-    return Object.fromEntries([...fields].map(([key, el]) => [key, key.endsWith('-english') ? el.textContent : el.value]));
+    return Object.fromEntries([...fields].map(([key, el]) => [key, el.value]));
 }
 
 const route = '.12월 5일\n09시\n.출~테스트빌리지 B\n.도~김해국제선\n';
@@ -396,11 +395,10 @@ test('Kakao: names below a numbered drop-off leave its original route and rider 
     assert.match(labeled['f-note'],/KIRAN & RAVI & DEVAN/);
 });
 
-test('Kakao English previews leave Korean building and terminal values available for navigation',()=>{
-    const result=runAutoInput('12월 5일\n09:00\n출발: 옥포 엘크루 랜드마크 104동 2003호\n도착: 김해국내선\n이름: Alex Kim');
-    assert.equal(result['f-english-route'],'true');
+
+test('Kakao converts known English departure and destination without translating the passenger name',()=>{
+    const result=runAutoInput('12월 5일\n09:00\n출발: #104-2003, Okpo Elcru Landmark\n도착: Hotel Stay On, Geoje\n이름: Alex Kim');
     assert.equal(result['f-departure'],'옥포 엘크루 랜드마크 104동 2003호');
-    assert.equal(result['f-arrival'],'국내');
-    assert.equal(result['f-departure-english'],'Okpo Elcru Landmark, Building 104, Unit 2003');
-    assert.equal(result['f-arrival-english'],'Domestic Terminal');
+    assert.equal(result['f-arrival'],'거제 호텔 스테이온');
+    assert.equal(result['f-passenger-name'],'Alex Kim');
 });

@@ -12,7 +12,6 @@ function app() {
         paymentAttribute:value=>String(value), rows:[], saved:[]});
     vm.runInContext('window=globalThis;',c);
     vm.runInContext(photoCode,c);
-    vm.runInContext(html.slice(html.indexOf('        function displayedRoute('),html.indexOf('        function renderItemCard(')),c);
     vm.runInContext(`readCalendarPhotos = async () => rows; writeCalendarPhotos = async rows => { saved = rows; }; prepareCalendarPhoto = async (file,date) => ({id:file.name,date,thumbnail:'data',createdAt:1});`,c);
     return {c,nodes,run:code=>vm.runInContext(code,c)};
 }

@@ -419,8 +419,8 @@ test('contrasty headers tolerate a filter glyph in DATE and still open a single 
         assert.equal(ride.time,'16:35');
         assert.equal(ride.people,'1');
         assert.equal(ride.passengerName,'Example Passenger');
-        assert.match(ride.departure,/Busan KTX Station.*Toyoko-Inn Hotel/);
-        assert.equal(ride.arrival,'Hotel Stay On, Geoje');
+        assert.equal(ride.departure,'부산역 토요코인 호텔 앞');
+        assert.equal(ride.arrival,'거제 호텔 스테이온');
         assert.equal(ride.note,'프로젝트 매니저');
         assert.equal(ride.contactPhone,'');
         assert.equal(values.length,0);
@@ -475,37 +475,28 @@ test('photo checklist saves edited and completed items per selected ride only',(
     } finally {global.document=original;}
 });
 
-test('English route display preserves unit numbers, existing English, flight codes, and blank places',()=>{
-    const e=booking.englishRoutePlace;
-    assert.equal(e('#104-2003, Okpo Elcru Landmark'),'Okpo Elcru Landmark, Building 104, Unit 2003');
-    assert.equal(e('옥포 엘크루 랜드마크 104동 2003호'),'Okpo Elcru Landmark, Building 104, Unit 2003');
-    assert.equal(e('부산역 토요코인 호텔 앞'),'Busan Station Toyoko Inn (Entrance)');
-    assert.equal(e('부산광역시 해운대구 센텀중앙로 55'),'Busan Haeundae-gu Centum Jungang-ro 55');
-    assert.equal(e('국내 KE18238'),'Domestic Terminal KE18238');
-    assert.equal(e('국제 OZ9782'),'International Terminal OZ9782');
-    assert.equal(e('MH 084'),'MH 084');
-    assert.equal(e('the b hotel'),'the b hotel');
-    assert.equal(e('호텔 스테이온'),'Hotel Stay On');
-    assert.equal(e(''),'');
-});
-
-test('photo preview and saved display show English while keeping source route for map and duplicate matching',()=>{
-    const dom=fakeDOM(),original=global.document,app=saveApp();
+test('photo imports known English places into Korean route fields without altering the flight or guessing unknown places',()=>{
+    const pickup='옥포 엘크루 랜드마크 104동 2003호';
+    const c=parser(),app=saveApp(),dom=fakeDOM(),original=global.document;
     global.document=dom.document;
     try {
-        const originalRide=row({5:'옥포 엘크루 랜드마크 104동 2003호',6:'김해공항',7:'KE1823'});
-        booking.review([originalRide],app.c.saveImageBookings);
-        const field=dom.nodes.find(n=>n.attributes['aria-label']==='1번째 출발지');
-        assert.equal(field.value,originalRide.departure);
-        assert.ok(dom.nodes.some(n=>n.attributes.lang==='en' && n.textContent.includes('Okpo Elcru Landmark')));
+        assert.equal(c.koreanBookingPlace('Okpo Elcru Landmark, Building 104, Unit 2003'),pickup);
+        assert.equal(c.koreanBookingPlace('#104-2003,Okpo Elcru Landmark'),pickup);
+        assert.equal(c.koreanBookingPlace('#104-2003, Unlisted Complex'),'#104-2003, Unlisted Complex');
+        assert.equal(c.koreanBookingPlace('국내 KE1828'),'국내 KE1828');
+        assert.equal(c.koreanBookingPlace('KE1828'),'KE1828');
+        assert.equal(c.koreanBookingPlace('Domestic Terminal KE1828'),'국내 KE1828');
+        const imported=row({5:'#104-2003, Okpo Elcru Landmark',6:'Gimhae Airport Domestic Terminal',7:'KE1828'});
+        assert.equal(imported.departure,pickup);
+        assert.equal(imported.arrival,'국내 KE1828');
+        booking.review([imported],app.c.saveImageBookings);
+        assert.equal(dom.nodes.find(n=>n.attributes['aria-label']==='1번째 출발지').value,pickup);
+        assert.equal(dom.nodes.find(n=>n.attributes['aria-label']==='1번째 도착지').value,'국내 KE1828');
+        assert.equal(app.stored(),undefined);
         dom.nodes.find(n=>n.tag==='form').onsubmit({preventDefault(){}});
-        const stored=app.stored()[1];
-        assert.equal(stored.departure,originalRide.departure);
-        assert.equal(stored.arrival,originalRide.arrival);
-        assert.equal(stored.englishRoute,true);
-        assert.equal(booking.freshRows([originalRide],[stored]).length,0);
-        vm.runInContext(html.slice(html.indexOf('        function displayedRoute('),html.indexOf('        function renderItemCard(')),app.c);
-        assert.equal(app.c.displayedRoute(stored,'departure'),'Okpo Elcru Landmark, Building 104, Unit 2003');
-        assert.equal(app.c.displayedRoute({...stored,englishRoute:false},'departure'),originalRide.departure);
+        assert.equal(app.stored()[1].departure,pickup);
+        assert.equal(app.stored()[1].arrival,'국내 KE1828');
+        assert.deepEqual(app.stored()[0],{id:'keep',date:'2026-01-01'});
+        assert.equal(booking.freshRows([imported],[{...imported,departure:'#104-2003, Okpo Elcru Landmark'}],c.koreanBookingPlace).length,0);
     } finally {global.document=original;}
 });

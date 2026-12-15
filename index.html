@@ -220,7 +220,7 @@
         .record-editor-shell h3 + span { display:none; }
 
     </style>
-    <script src="/LOGRIT/booking-image.js?v=20261215-english-route"></script>
+    <script src="/LOGRIT/booking-image.js?v=20261215-korean-route"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
 <body class="pb-40 no-scrollbar">
@@ -872,28 +872,8 @@
             return paymentAttribute(cleanText(value)).replace(/국내/g, '<span class="route-domestic-badge">국내</span>');
         }
 
-        function displayedRoute(item, side) {
-            const value = item[side];
-            if (!item.englishRoute) return value;
-            return window.LogritBookingImage?.englishRoutePlace?.(value) || value;
-        }
-
-        window.refreshEnglishRoutes = (enabled) => {
-            const route = document.getElementById('f-english-route');
-            if (!route) return;
-            if (typeof enabled === 'boolean') route.value = enabled ? 'true' : 'false';
-            for (const side of ['departure','arrival']) {
-                const original = document.getElementById('f-'+side)?.value || '';
-                const hint = document.getElementById('f-'+side+'-english');
-                if (!hint) continue;
-                const english = route.value === 'true' ? window.LogritBookingImage?.englishRoutePlace?.(original) : '';
-                hint.textContent = english && english !== original.trim() ? english : '';
-                hint.hidden = !hint.textContent;
-            }
-        };
-
         function renderItemCard(item, showDate = false, cumulativeSum = null, forceAlwaysShow = false) {
-            const note = paymentAttribute(cleanText(item.note)); const supp = paymentAttribute(cleanText(item.supplier)); const dept = formatRouteLabel(displayedRoute(item, 'departure')); const arrv = formatRouteLabel(displayedRoute(item, 'arrival'));
+            const note = paymentAttribute(cleanText(item.note)); const supp = paymentAttribute(cleanText(item.supplier)); const dept = formatRouteLabel(item.departure); const arrv = formatRouteLabel(item.arrival);
             const passenger = paymentAttribute(cleanText(item.passengerName));
             const phone = paymentAttribute(cleanText(item.contactPhone));
             const dial = String(item.contactPhone || '').replace(/[^0-9+]/g, '');
@@ -1023,7 +1003,7 @@
                                 const title = paymentAttribute(heading.join(' · '));
                                 const note = cleanText(it.note);
                                 const memo = note && !heading.includes(note) ? `<span class="daily-inline-memo">${paymentAttribute(note)}</span>` : '';
-                                const details = [paymentAttribute(supplier), formatRouteLabel(displayedRoute(it, 'departure')), formatRouteLabel(displayedRoute(it, 'arrival')), Number(it.people) > 0 ? Number(it.people)+'명' : ''].filter(Boolean).join(' · ');
+                                const details = [paymentAttribute(supplier), formatRouteLabel(it.departure), formatRouteLabel(it.arrival), Number(it.people) > 0 ? Number(it.people)+'명' : ''].filter(Boolean).join(' · ');
                                 const amountHtml = showAmounts && Number(it.amount) !== 0 ? `<span class="daily-inline-amount">${formatKRW(Number(it.amount))}원</span>` : '';
                                 return `<div class="daily-inline-item${it.color ? ' has-color' : ''}"${it.color ? ` style="--item-color:${it.color}"` : ''} onclick="event.stopPropagation(); openEntryModal('${it.id}')"><span class="daily-inline-time">${smartTimeFormat(it.time) || ''}</span><span class="daily-inline-text"><span class="daily-inline-mission">${renderCardPayment(it)}</span>${title}${details ? `<span class="daily-inline-detail">${details}</span>` : ''}${memo}${renderSchedulePhotos(it.id, false)}</span>${amountHtml}</div>`;
                             }).join('') : '<div class="daily-inline-empty">등록된 일정이 없습니다.</div>'}
@@ -1487,7 +1467,6 @@
             if(!fDateEl) return;
             window.refreshMemoPhotos();
             window.refreshCardPaymentEditor();
-            window.refreshEnglishRoutes?.();
             const draft = {
                 isOpen: true,
                 id: currentEditId,
@@ -1498,7 +1477,6 @@
                 destinationLocation: window.destinationEditorValue?.() || null,
                 departure: document.getElementById('f-departure')?.value || '',
                 arrival: document.getElementById('f-arrival')?.value || '',
-                ...(document.getElementById('f-english-route')?.value === 'true' ? {englishRoute:true} : {}),
                 time: document.getElementById('f-time')?.value || '',
                 people: document.getElementById('f-people')?.value || '',
                 supplier: document.getElementById('f-supplier')?.value || '',
@@ -1627,22 +1605,48 @@
         }
         function koreanBookingPlace(raw, fromImage = false) {
             const place = String(raw || '').trim();
-            const address = place.match(/^(.+?)(?:\s*,\s*|\s+)Block\s+(\d+)\s*[-–]\s*(\d+)$/i);
-            const prefixedAddress = place.match(/^#\s*(\d+)\s*[-–]\s*(\d+)\s*,?\s+(.+)$/);
-            const name = address ? address[1] : prefixedAddress ? prefixedAddress[3] : place;
             const known = new Map([
                 ['samsung hotel', '삼성호텔'], ['busan station', '부산역'],
+                ['busan ktx station', '부산역'], ['ktx busan station', '부산역'],
+                ['toyoko inn', '토요코인 호텔'], ['toyoko inn hotel', '토요코인 호텔'],
+                ['hotel stay on', '호텔 스테이온'], ['stay on hotel', '호텔 스테이온'],
+                ['hotel stay on, geoje', '거제 호텔 스테이온'],
+                ['geoje hotel stay on', '거제 호텔 스테이온'],
+                ['okpo elcru landmark', '옥포 엘크루 랜드마크'],
+                ['okpo el cru landmark', '옥포 엘크루 랜드마크'],
+                ['elcru landmark, okpo', '옥포 엘크루 랜드마크'],
                 ['busan port', '부산항'], ['gimhae airport', '김해공항'],
                 ['busan international airport', '김해국제공항'], ['gimhae international airport', '김해국제공항'],
+                ['incheon airport', '인천공항'], ['incheon international airport', '인천국제공항'],
+                ['gimpo airport', '김포공항'], ['gimpo international airport', '김포국제공항'],
                 ['eurosky', '유로스카이'], ['euro sky', '유로스카이'],
                 ['mijin tower palace', '미진타워팰리스'], ['myin tower palace', '미진타워팰리스']
             ]);
-            const normalizedName = name.toLowerCase().replace(/\s+/g, ' ');
-            const village = /^(?:s|에스)\s*(?:village|빌리지)$/.test(normalizedName)
-                || (fromImage && /^(?:o|0|5|오)\s*(?:village|빌리지)$/.test(normalizedName));
-            const koreanName = village ? 'S빌리지' : known.get(normalizedName);
-            if (prefixedAddress && koreanName) return `${koreanName} ${prefixedAddress[1]}동 ${prefixedAddress[2]}호`;
-            return address ? `${koreanName || name} ${address[2]}동 ${address[3]}호` : koreanName || place;
+            const normalized = name => name.trim().toLowerCase()
+                .replace(/[‐‑‒–—]/g,'-').replace(/\s+/g,' ')
+                .replace(/\btoyoko-inn\b/g,'toyoko inn').replace(/\s*,\s*/g,', ');
+            const translate = value => {
+                const name = normalized(value);
+                if (/^(?:s|에스)\s*(?:village|빌리지)$/.test(name)
+                    || (fromImage && /^(?:o|0|5|오)\s*(?:village|빌리지)$/.test(name))) return 'S빌리지';
+                return known.get(name) || '';
+            };
+            const terminal = place.match(/^(domestic|international)(?:\s+terminal)?(?:\s+((?:[A-Z][A-Z0-9]|[0-9][A-Z])\s*\d{2,5}))?$/i);
+            if (terminal) return [terminal[1].toLowerCase()==='domestic' ? '국내' : '국제',terminal[2]].filter(Boolean).join(' ');
+            const meeting = place.match(/^(.+?)\s*(?:->|→)\s*meet(?:\s+(?:the\s+)?driver)?\s+in\s+front\s+of\s+(.+)$/i);
+            if (meeting && translate(meeting[1]) && translate(meeting[2]))
+                return `${translate(meeting[1])} ${translate(meeting[2])} 앞`;
+            const building = place.match(/^(.+?)\s*,?\s*(?:Building|Block)\s+(\d+)\s*(?:[-–]\s*|,?\s*Unit\s+)(\d+)$/i);
+            const prefixed = place.match(/^#\s*(\d+)\s*[-–]\s*(\d+)(?:\s*,\s*|\s+)(.+)$/);
+            if (prefixed) {
+                const korean = translate(prefixed[3]);
+                return korean ? `${korean} ${prefixed[1]}동 ${prefixed[2]}호` : place;
+            }
+            if (building) {
+                const korean = translate(building[1]);
+                return `${korean || building[1]} ${building[2]}동 ${building[3]}호`;
+            }
+            return translate(place) || place;
         }
         function bookingAirportTerminal(raw) {
             return /domestic|국내/i.test(raw || '') ? '국내' : /international|국제/i.test(raw || '') ? '국제' : '';
@@ -1982,7 +1986,6 @@
             set('f-contact-phone',contact.phone);
             const note=[...new Set([remark,...remaining].filter(Boolean))].join('\n');
             set('f-date',date);set('f-departure',koreanBookingPlace(departure));set('f-arrival',koreanBookingPlace(arrival));
-            if (departure || arrival) window.refreshEnglishRoutes?.(true);
             set('f-time',time);set('f-people',people);set('f-supplier',supplier);set('f-amount-display',amount);
             const noteEl=document.getElementById('f-note');if(noteEl)noteEl.value=note;
             document.getElementById('auto-input-modal')?.remove();window.saveDraft();
@@ -1995,7 +1998,7 @@
             const now = Date.now();
             const records = fresh.map(row => ({
                 id:newPhotoRecordId(), date:row.date, time:row.time, people:Number(row.people),
-                departure:row.departure, arrival:row.arrival, englishRoute:true, note:row.note || '내용없음',
+                departure:row.departure, arrival:row.arrival, note:row.note || '내용없음',
                 passengerName:row.passengerName || '', contactPhone:row.contactPhone || '',
                 pickupCompany:row.pickupCompany || '',
                 amount:LogritBookingImage.readAmount(row.amount), supplier:String(row.supplier || '').trim() || '미지정', color:'', extraChecks:getExtraChecks(row),
@@ -2182,7 +2185,6 @@
                         const arrivalInput=document.getElementById('f-arrival');
                         if(departureInput)departureInput.value=departure;
                         if(arrivalInput)arrivalInput.value=arrival;
-                        window.refreshEnglishRoutes?.(true);
                         const note=document.getElementById('f-note');
                         const customerName=(row[4]||'').replace(/\\n/g,' ').replace(/\s+/g,' ').replace(/\s*\+\s*(\d+)$/,' +$1').trim();
                         const contact=LogritBookingImage.splitContact([customerName,imageRemark].filter(Boolean).join('\n'));
@@ -2312,11 +2314,10 @@
                             <input type="text" id="f-date" class="input-field min-w-0 flex-1" readonly inputmode="none" role="button" aria-label="일정 날짜 선택" aria-haspopup="dialog" onclick="window.openRecordDatePicker()" onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); window.openRecordDatePicker(); }" onchange="window.refreshMemoPhotos()" required>
                             <button type="button" data-pickup-features hidden class="tmap-button shrink-0" style="padding:0;width:44px;min-height:44px" onclick="window.navigateDestinationLocation()" aria-label="도착지 티맵 바로가기" title="도착지 티맵 바로가기"><i data-lucide="navigation" class="w-5 h-5 mx-auto" aria-hidden="true"></i></button>
                         </div>
-                        <input type="hidden" id="f-english-route" value="false">
                         <div class="record-route">
-                            <div class="min-w-0"><label class="record-input-hint"><textarea id="f-departure" rows="1" placeholder=" " aria-label="출발지 Departure" aria-describedby="f-departure-english" onchange="window.refreshRouteLocations()" class="input-field"></textarea><span aria-hidden="true">출발지 <b class="hint-english">Departure</b></span></label><p id="f-departure-english" lang="en" dir="auto" class="text-xs text-dim break-words mt-1" hidden></p></div>
+                            <div class="min-w-0"><label class="record-input-hint"><textarea id="f-departure" rows="1" placeholder=" " aria-label="출발지 Departure" onchange="window.refreshRouteLocations()" class="input-field"></textarea><span aria-hidden="true">출발지 <b class="hint-english">Departure</b></span></label></div>
                             <button type="button" onclick="window.swapRoute()" class="w-10 h-10 rounded-xl bg-sub border border-custom flex items-center justify-center active:scale-90 transition-transform cursor-pointer" aria-label="출발지 도착지 바꾸기"><i data-lucide="arrow-left-right" class="w-5 h-5"></i></button>
-                            <div class="min-w-0"><label class="record-input-hint"><textarea id="f-arrival" rows="1" placeholder=" " aria-label="도착지 Arrival" aria-describedby="f-arrival-english" onchange="window.refreshRouteLocations()" class="input-field min-w-0"></textarea><span aria-hidden="true">도착지 <b class="hint-english">Arrival</b></span></label><p id="f-arrival-english" lang="en" dir="auto" class="text-xs text-dim break-words mt-1" hidden></p></div>
+                            <label class="record-input-hint"><textarea id="f-arrival" rows="1" placeholder=" " aria-label="도착지 Arrival" onchange="window.refreshRouteLocations()" class="input-field min-w-0"></textarea><span aria-hidden="true">도착지 <b class="hint-english">Arrival</b></span></label>
                         </div>
                         <input type="hidden" id="f-pickup-location"><input type="hidden" id="f-destination-location">
                         <input type="checkbox" id="f-pickup-auto" hidden>
@@ -2422,7 +2423,6 @@
             window.selectRecordColor(initialColor, false);
             document.getElementById('f-departure').value = draftData ? draftData.departure : (it ? it.departure || '' : '');
             document.getElementById('f-arrival').value = draftData ? draftData.arrival : (it ? it.arrival || '' : '');
-            window.refreshEnglishRoutes?.((draftData || it)?.englishRoute === true);
             document.getElementById('f-time').value = draftData ? draftData.time : (it ? it.time || '' : '');
             document.getElementById('f-people').value = draftData ? draftData.people : (it ? it.people || '' : '');
             document.getElementById('f-supplier').value = draftData ? draftData.supplier : (it ? (it.supplier==='미지정'?'':it.supplier) : '');
@@ -2514,7 +2514,6 @@
                 destinationLocation: window.destinationEditorValue?.() || null,
                 departure: document.getElementById('f-departure').value, 
                 arrival: document.getElementById('f-arrival').value,
-                ...(document.getElementById('f-english-route')?.value === 'true' ? {englishRoute:true} : {}),
                 people: parseInt(document.getElementById('f-people').value || 0), 
                 color: document.getElementById('f-color')?.value || '', 
                 cardPaymentDone: !!payment && document.getElementById('f-card-payment-done').checked,
