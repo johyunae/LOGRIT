@@ -316,6 +316,50 @@
     const mountCompanyPicker=(input,container,prefix)=>mountNamePicker(input,container,nameLists.company,prefix);
     const mountClientListSettings=container=>mountNameListSettings(container,nameLists.client);
     const mountCompanyListSettings=container=>mountNameListSettings(container,nameLists.company);
+    function mountChecklist(card, rowNumber) {
+        const section=document.createElement('div');
+        section.className='space-y-2 mb-3';
+        const list=document.createElement('div');
+        list.className='space-y-2';
+        const add=document.createElement('button');
+        add.type='button';
+        add.className='card-payment-status';
+        add.textContent='＋ 확인 항목 추가 Add Checklist Item';
+        add.setAttribute('aria-label',`${rowNumber}번째 일정 확인 항목 추가`);
+        const items=[];
+        function labelRows() {
+            items.forEach(({done,input,remove},index)=>{
+                const label=`${rowNumber}번째 일정 확인 항목 ${index+1}`;
+                done.setAttribute('aria-label',label+' 완료');
+                input.setAttribute('aria-label',label+' 문구');
+                remove.setAttribute('aria-label',label+' 삭제');
+            });
+        }
+        add.onclick=()=>{
+            const row=document.createElement('div');
+            row.className='flex items-center gap-2';
+            const done=document.createElement('input');
+            done.type='checkbox';done.className='w-5 h-5 shrink-0';
+            const input=document.createElement('input');
+            input.type='text';input.maxLength=80;input.placeholder='예: 카시트 확인';
+            input.className='input-field flex-1 min-w-0';
+            input.onkeydown=event=>{
+                if(event.key==='Enter' && !event.isComposing){event.preventDefault();input.blur();}
+            };
+            const remove=document.createElement('button');
+            remove.type='button';remove.textContent='삭제';remove.className='shrink-0 p-2 text-sm text-dim';
+            const item={done,input,remove};
+            remove.onclick=()=>{items.splice(items.indexOf(item),1);row.remove();labelRows();add.focus();};
+            items.push(item);
+            row.append(done,input,remove);
+            list.appendChild(row);
+            labelRows();input.focus();
+        };
+        section.append(list,add);
+        card.appendChild(section);
+        return ()=>items.map(({done,input})=>({label:input.value.trim().slice(0,80),done:done.checked===true}))
+            .filter(item=>item.label);
+    }
     function review(bookings, save) {
         document.getElementById('booking-image-review')?.remove();
         const overlay=document.createElement('div');
@@ -339,6 +383,7 @@
             label.append(selected,document.createTextNode(`${index+1}번째 일정`));legend.appendChild(label);card.appendChild(legend);
             const source=document.createElement('p');source.className='text-xs text-dim mb-2';source.textContent=`원문 날짜: ${booking.sourceDate || '읽지 못함'}${booking.inferredYear?' · 연도 확인':''}`;card.appendChild(source);
             const inputs={};
+            let readChecks;
             fields.forEach(([name,text,type])=>{
                 const wrap=document.createElement('label');wrap.className='block text-sm mb-2';wrap.appendChild(document.createTextNode(text));
                 const input=document.createElement(type==='textarea'?'textarea':'input');
@@ -390,8 +435,9 @@
                     updateHint();input.addEventListener('input',updateHint);wrap.appendChild(hint);
                 }
                 card.appendChild(wrap);inputs[name]=input;
+                if(name==='amount') readChecks=mountChecklist(card,index+1);
             });
-            list.appendChild(card);return {selected,inputs,rowNumber:index+1};
+            list.appendChild(card);return {selected,inputs,rowNumber:index+1,readChecks};
         });
         const error=document.createElement('p');error.className='text-sm text-red-400 my-2';error.setAttribute('role','alert');form.appendChild(error);
         const submit=document.createElement('button');submit.type='submit';submit.className='btn-primary w-full shrink-0';
@@ -402,7 +448,10 @@
             event.preventDefault();if(submit.disabled)return;
             try {
                 const chosen=editors.filter(editor=>editor.selected.checked);
-                const selected=chosen.map(editor=>Object.fromEntries(fields.map(([name])=>[name,editor.inputs[name].value.trim()])));
+                const selected=chosen.map(editor=>({
+                    ...Object.fromEntries(fields.map(([name])=>[name,editor.inputs[name].value.trim()])),
+                    extraChecks:editor.readChecks()
+                }));
                 validate(selected, chosen.map(editor=>editor.rowNumber));submit.disabled=true;
                 save(selected);overlay.remove();
             } catch(err) {error.textContent=err.message;submit.disabled=false;}

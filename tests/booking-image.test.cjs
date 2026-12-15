@@ -119,6 +119,7 @@ function saveApp(fail=false) {
     const c=vm.createContext({LogritBookingImage:booking,Date,koreanBookingPlace:parser().koreanBookingPlace,db:[{id:'keep',date:'2026-01-01'}],currentEditId:null,currentPhotoRecordId:'draft',calendarPhotoIndex:[],STORAGE_KEY:'db',
         document:{getElementById:id=>nodes[id]},localStorage:{setItem(k,v){if(fail)throw Error('quota');stored=JSON.parse(v);},removeItem(){}},
         newPhotoRecordId:(()=>{let n=0;return ()=>`new-${++n}`;})(),extraEditorChecks:()=>[],render(){},showToast(){}});
+    vm.runInContext(html.slice(html.indexOf('        function getExtraChecks('),html.indexOf('        function extraEditorChecks(')),c);
     vm.runInContext('window=globalThis;'+html.slice(html.indexOf('        window.saveImageBookings ='),html.indexOf('        window.openAutoInputModal =')),c);
     return {c,nodes,stored:()=>stored};
 }
@@ -443,4 +444,33 @@ test('failed table reading does not put OCR headings into the schedule memo',asy
     await app.handleAutoInputImage({target:{files:[file]}});
     assert.equal(calls.length,1);
     assert.equal(calls[0][0],input);
+});
+
+test('photo checklist saves edited and completed items per selected ride only',()=>{
+    const dom=fakeDOM(), original=global.document,app=saveApp();
+    global.document=dom.document;
+    const field=name=>dom.nodes.find(n=>n.attributes['aria-label']===name);
+    try {
+        booking.review([row(),row({2:'19:35'}),row({2:'20:40'})],app.c.saveImageBookings);
+        const add=(i)=>field(i+'번째 일정 확인 항목 추가').onclick();
+        add(1);add(1);add(1);add(2);add(3);
+        field('1번째 일정 확인 항목 1 문구').value='  카시트 확인  ';
+        field('1번째 일정 확인 항목 1 완료').checked=true;
+        field('1번째 일정 확인 항목 2 문구').value='삭제 대상';
+        field('1번째 일정 확인 항목 2 삭제').onclick();
+        field('2번째 일정 확인 항목 1 문구').value='짐 확인';
+        field('3번째 일정 확인 항목 1 문구').value='등록 제외';
+        // The first three checkboxes are not necessarily selection controls:
+        // take the selector from the card's legend, not the checklist.
+        const cards=dom.nodes.filter(n=>n.tag==='fieldset');
+        cards[2].children[0].children[0].children[0].checked=false;
+        assert.equal(app.stored(),undefined);
+        dom.nodes.find(n=>n.tag==='form').onsubmit({preventDefault(){}});
+        const saved=app.stored();
+        assert.equal(saved.length,3);
+        assert.deepEqual(saved[0],{id:'keep',date:'2026-01-01'});
+        assert.deepEqual(saved[1].extraChecks,[{label:'카시트 확인',done:true}]);
+        assert.deepEqual(saved[2].extraChecks,[{label:'짐 확인',done:false}]);
+        assert.equal(saved[1].note,'HL');
+    } finally {global.document=original;}
 });
