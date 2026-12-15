@@ -402,3 +402,30 @@ test('Kakao converts known English departure and destination without translating
     assert.equal(result['f-arrival'],'거제 호텔 스테이온');
     assert.equal(result['f-passenger-name'],'Alex Kim');
 });
+
+test('Kakao separates a long name with initials from alternative party counts and a company label',()=>{
+    const result=runAutoInput('12월 15일\n18:30\n출: 예시 숙소\n도: 예시 터미널\nA CASEY B RYU + 1 또는 2P\n회사명 MISC\n거래처: 예시거래처\n현장결제');
+    assert.equal(result['f-passenger-name'],'A CASEY B RYU');
+    assert.equal(result['f-people'],'');
+    assert.equal(result['f-pickup-company'],'MISC');
+    assert.equal(result['f-supplier'],'예시거래처');
+    assert.equal(result['f-note'],'인원 확인: + 1 또는 2P\n현장결제');
+    assert.equal(result['f-departure'],'예시 숙소');
+    assert.equal(result['f-arrival'],'예시 터미널');
+});
+test('Kakao respects a separate total for a labeled conditional name and keeps company out of sales',()=>{
+    const result=runAutoInput('12월 15일\n18:30\n출: 예시 숙소\n도: 예시 터미널\n이름: A Casey B Ryu +1 or 2P\n인원: 2명\n회사명: MISC');
+    assert.equal(result['f-passenger-name'],'A Casey B Ryu');
+    assert.equal(result['f-people'],'2');
+    assert.equal(result['f-pickup-company'],'MISC');
+    assert.equal(result['f-supplier'],'');
+    assert.equal(result['f-note'],'인원 확인: +1 or 2P');
+});
+
+test('Kakao does not mistake an alternative-count name for departure in positional dispatch',()=>{
+    const result=runAutoInput('15-Dec\n18:30\nA CASEY B RYU + 1 또는 2P\n삼성호텔\n예시 숙소\n회사명 MISC');
+    assert.equal(result['f-passenger-name'],'A CASEY B RYU');
+    assert.equal(result['f-departure'],'삼성호텔');
+    assert.equal(result['f-arrival'],'예시 숙소');
+    assert.equal(result['f-people'],'');
+});

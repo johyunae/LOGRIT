@@ -1676,7 +1676,16 @@
             let people=findLabel('인원','인원수','people','pax','passengers');
             let departure=findLabel('출발지','출발','출','픽업','pickup','from');
             let arrival=findLabel('도착지','도착','도','드롭','drop(?:off)?','destination','to');
-            const supplier=findLabel('거래처','거래처명','회사명','회사','업체','client','company','agency');
+            const supplier=findLabel('거래처','거래처명','업체','client','agency');
+            let bookingCompany=findLabel('회사명','회사','company');
+            const fieldLines = new Set();
+            if (!bookingCompany) {
+                const i=lines.findIndex(line=>/^회사명\s+[A-Z][A-Z0-9]{1,14}$/i.test(line));
+                if (i>=0) {
+                    bookingCompany=lines[i].replace(/^회사명\s+/,'');
+                    fieldLines.add(i);markIndex(i);
+                }
+            }
             let amount=findLabel('금액','매출','요금','amount','price','fare');
             if(amount) amount=amount.replace(/[^0-9-]/g,'');
             const timePattern=/(?:^|\s)([01]?\d|2[0-3])(?:[:：]([0-5]\d)(?!\d)|\s*시(?:\s*([0-5]?\d)\s*분)?(?!\s*\d))/;
@@ -1764,21 +1773,38 @@
             };
             // 예약 표: 날짜 / 요일 / 픽업시간 / 인원 / 손님 / 출발 / 도착 / 편명 / 항공시간.
             let name=findLabel('이름','성함','고객명','name','passenger');
-            if (name && !fromImage) {
+            // Preserve the name without guessing whether the party alternatives count companions or totals.
+            const readConditionalParty = value => {
+                const match=value.match(/^(.+?)\s*([+＋]\s*[1-9]\d?\s*(?:pax|ppl|p|명|인)?\s*(?:또는|혹은|\bor\b)\s*[+＋]?\s*[1-9]\d?\s*(?:pax|ppl|p|명|인))$/i);
+                if(!match) return null;
+                const passenger=cleanPassengerNames(match[1]);
+                if(!validPassenger(passenger) || !isPartyName(passenger) ||
+                    !/^(?:[A-Z][A-Za-z’'.-]*(?:\s+[A-Z][A-Za-z’'.-]*){1,9}|[가-힣]{2,5})$/.test(passenger)) return null;
+                return {passenger,options:match[2].trim()};
+            };
+            const conditionalLines=name ? [] : lines.map((line,i)=>!used.has(i) ? readConditionalParty(line) : null);
+            const candidates=conditionalLines.filter(Boolean);
+            const conditional=name ? readConditionalParty(name) : candidates.length===1 ? candidates[0] : null;
+            if (conditional) {
+                name=conditional.passenger;
+                const i=conditionalLines.indexOf(conditional);
+                if(i>=0){fieldLines.add(i);markIndex(i);}
+            }
+            if (name && !fromImage && !conditional) {
                 const labeledParty = readNamedParty(name);
                 if (labeledParty) {
                     name = labeledParty.name;
                     if (!people) people = labeledParty.people;
                 }
             }
-            let bookingCompany='';
             if(timeIndex>=0 && /^(?:[01]?\d|2[0-3])(?:[:：][0-5]\d|\s*시(?:\s*[0-5]?\d\s*분)?)$/.test(lines[timeIndex])) {
                 let p=timeIndex+1;
-                while(p<lines.length && /^(mon|tue|wed|thu|fri|sat|sun)$/i.test(lines[p])) p++;
+                while(p<lines.length && (fieldLines.has(p) || /^(mon|tue|wed|thu|fri|sat|sun)$/i.test(lines[p]))) p++;
                 if (p < lines.length && (/^\d{1,2}$/.test(lines[p]) || standaloneParty.test(lines[p]))) {
                     if (!people) people = lines[p].match(/\d+/)[0];
                     markIndex(p); p++;
                 }
+                while(fieldLines.has(p)) p++;
                 // A booking may put the passenger and party size on the same line.
                 if(p<lines.length && !name) {
                     const combined=readNamedParty(lines[p]);
@@ -1788,6 +1814,7 @@
                     name=lines[p].replace(/\s*\+\s*(\d+)$/,' +$1');markIndex(p);p++;
                 }
                 if(!departure && p<lines.length && !flightPattern.test(lines[p]) && !isRequestLine(lines[p])) {departure=lines[p];markIndex(p);p++;}
+                while(fieldLines.has(p)) p++;
                 if(!arrival && p<lines.length && !flightPattern.test(lines[p]) && !isRequestLine(lines[p])) {arrival=lines[p];markIndex(p);}
             }
             if (!people) {
@@ -1855,7 +1882,7 @@
                     const companyParty = party || readJoinedPassengers(passenger);
                     const partyIndex = lines.findIndex((line, i) => i > routeEnd && !used.has(i) && readNamedParty(line));
                     if (companyCount && !/^(?:VIP|PAX|NOTE|MEMO)$/.test(companyCount[1])) {
-                        bookingCompany = companyCount[1].toUpperCase();
+                        bookingCompany ||= companyCount[1].toUpperCase();
                         if (!people) people = companyCount[2];
                         markIndex(first);
                         if (!name && !used.has(first + 1)) {
@@ -1888,7 +1915,7 @@
                             }
                         }
                     } else if (!name && (bareCompany || (companyPassenger && !/^(?:VIP|PAX|NOTE|MEMO)$/.test(companyPassenger[1]))) && (companyParty || oneSurnameFirst || validPassenger(passenger))) {
-                        bookingCompany = companyPassenger?.[1] || bareCompany;
+                        bookingCompany ||= companyPassenger?.[1] || bareCompany;
                         name = companyParty?.name || oneSurnameFirst || passenger;
                         markIndex(first);
                         const nameIndex = bareCompany ? first + 1 : first;
@@ -1937,7 +1964,7 @@
                 }
             }
             // 이름 뒤 +N은 동반 N명으로 해석하여 본인 포함 총 N+1명.
-            if(!people) {
+            if(!people && !conditional) {
                 const companion=text.match(/(?:^|\n)\s*(?:mr|mrs|ms|miss|dr)\.?\s+[^\n]*?\s*\+\s*(\d{1,2})(?=\s|$)/i);
                 if(companion) people=String(Number(companion[1])+1);
             }
@@ -1977,19 +2004,19 @@
                 }
             }
             const customerName=cleanPassengerNames(rawCustomerName);
-            if (!people && customerName && !recoveredStopNames) { const extra=customerName.match(/\+\s*(\d{1,2})\s*$/); people=extra ? String(Number(extra[1])+1) : '1'; }
+            if (!people && customerName && !recoveredStopNames && !conditional) { const extra=customerName.match(/\+\s*(\d{1,2})\s*$/); people=extra ? String(Number(extra[1])+1) : '1'; }
             if (flightIndex>=0 && (arrival.includes(flight) || departure===flight)) markIndex(flightIndex);
             const dateOnly=/^(?:(?:20\d{2})\s*[.\/-]\s*)?\d{1,2}\s*(?:월|[.\/-])\s*\d{1,2}\s*일?$|^\d{1,2}[-\s](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:[-\s]20\d{2})?$|^(?:mon|tue|wed|thu|fri|sat|sun)$/i;
             const remaining=lines.filter((line,i)=>!used.has(i) && line!==rawCustomerName && !dateOnly.test(line) && !/^(?:[01]?\d|2[0-3])[:：][0-5]\d$/.test(line) && !/^(?:안녕하세요|감사합니다|hello|thank\s+you|thanks)[\s,.!。]*$/i.test(line));
             set('f-passenger-name',customerName);
             if (!document.getElementById('f-pickup-company')?.value.trim()) set('f-pickup-company',bookingCompany);
             set('f-contact-phone',contact.phone);
-            const note=[...new Set([remark,...remaining].filter(Boolean))].join('\n');
+            const note=[...new Set([remark,conditional ? '인원 확인: '+conditional.options : '',...remaining].filter(Boolean))].join('\n');
             set('f-date',date);set('f-departure',koreanBookingPlace(departure));set('f-arrival',koreanBookingPlace(arrival));
             set('f-time',time);set('f-people',people);set('f-supplier',supplier);set('f-amount-display',amount);
             const noteEl=document.getElementById('f-note');if(noteEl)noteEl.value=note;
             document.getElementById('auto-input-modal')?.remove();window.saveDraft();
-            showToast('자동 입력했습니다. 내용을 확인한 뒤 저장해 주세요.');
+            showToast(conditional && !people ? '승객 이름을 입력했어요. 인원은 메모를 보고 확인해 주세요.' : '자동 입력했습니다. 내용을 확인한 뒤 저장해 주세요.');
         };
 
         window.saveImageBookings = (rows) => {
