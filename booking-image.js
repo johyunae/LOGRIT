@@ -316,6 +316,65 @@
     const mountCompanyPicker=(input,container,prefix)=>mountNamePicker(input,container,nameLists.company,prefix);
     const mountClientListSettings=container=>mountNameListSettings(container,nameLists.client);
     const mountCompanyListSettings=container=>mountNameListSettings(container,nameLists.company);
+    const routeEnglishAliases=[
+        [/옥포\s*엘크루\s*랜드마크/g, 'Okpo Elcru Landmark'],
+        [/거제\s*(?:호텔\s*)?스테이\s*온/g, 'Hotel Stay On, Geoje'], [/호텔\s*스테이\s*온/g, 'Hotel Stay On'],
+        [/부산역/g,'Busan Station'], [/토요코인(?:\s*호텔)?/g,'Toyoko Inn'],
+        [/김해\s*(?:국제\s*)?공항/g,'Gimhae International Airport'],
+        [/인천\s*(?:국제\s*)?공항/g,'Incheon International Airport'],
+        [/김포\s*(?:국제\s*)?공항/g,'Gimpo International Airport'],
+        [/미진\s*타워\s*팰리스/g,'Mijin Tower Palace'], [/유로\s*스카이/g,'Euro Sky'],
+        [/S\s*빌리지|에스\s*빌리지/gi,'S Village'], [/삼성호텔/g,'Samsung Hotel'],
+        [/부산항/g,'Busan Port'], [/부산광역시|부산시|부산(?=\s|$)/g,'Busan'],
+        [/거제시/g,'Geoje-si'], [/거제/g,'Geoje'], [/김해시/g,'Gimhae-si'], [/김해/g,'Gimhae'],
+        [/서울특별시|서울시|서울/g,'Seoul'], [/경상남도/g,'Gyeongsangnam-do'],
+        [/센텀중앙로/g,'Centum Jungang-ro'], [/울산광역시|울산시|울산(?=\s|$)/g,'Ulsan'], [/경상북도/g,'Gyeongsangbuk-do']
+    ];
+    function romanizePlaceWord(word) {
+        const onset=['g','kk','n','d','tt','r','m','b','pp','s','ss','','j','jj','ch','k','t','p','h'];
+        const vowel=['a','ae','ya','yae','eo','e','yeo','ye','o','wa','wae','oe','yo','u','wo','we','wi','yu','eu','ui','i'];
+        const final=['','k','k','k','n','n','n','t','l','k','m','l','l','l','p','l','m','p','p','t','t','ng','t','t','k','t','p','t'];
+        const syllables=[...word].map(char=>{
+            const code=char.charCodeAt(0)-0xAC00;
+            return {a:Math.floor(code/588),v:Math.floor(code%588/28),z:code%28};
+        });
+        return syllables.map(({a,v,z},i)=>{
+            const prev=syllables[i-1];
+            let start=onset[a],end=final[z];
+            if (a===5 && prev?.z===8) start='l';
+            if ([2,6].includes(syllables[i+1]?.a)) end=({k:'ng',t:'n',p:'m'})[end] || end;
+            return start+vowel[v]+end;
+        }).join('');
+    }
+    function englishRoutePlace(raw) {
+        let text=String(raw || '').trim();
+        if(!text) return '';
+        text=text.replace(/^#\s*(\d+)\s*[-–]\s*(\d+)\s*,?\s+(.+)$/u, '$3, Building $1, Unit $2')
+            .replace(/\bBlock\s+(\d+)\s*[-–]\s*(\d+)\b/gi,'Building $1, Unit $2');
+        if (!/[가-힣]/.test(text)) return text;
+        text=text.replace(/(^|[ \t]+)(\d+)\s*동\s*(\d+)\s*호(?=\s|$|[,.)])/g,(_,lead,building,unit)=>(lead?', ':'')+'Building '+building+', Unit '+unit)
+            .replace(/^국내(?:선)?(?=\s|$)/,'Domestic Terminal')
+            .replace(/^국제(?:선)?(?=\s|$)/,'International Terminal')
+            .replace(/(?:국내선|국내\s*터미널)/g,' Domestic Terminal')
+            .replace(/(?:국제선|국제\s*터미널)/g,' International Terminal');
+        for(const [pattern,place] of routeEnglishAliases) {
+            text=text.replace(pattern,(match,index,source)=>{
+                const spacedBefore=index>0&&/[가-힣A-Za-z]/.test(source[index-1])?' ':'';
+                const spacedAfter=/[가-힣A-Za-z]/.test(source[index+match.length]||'')?' ':'';
+                return spacedBefore+place+spacedAfter;
+            });
+        }
+        text=text.replace(/\s+앞(?=\s|[,.]|$)/g,' (entrance)')
+            .replace(/([가-힣]+)번길(?=\s|[\d,.]|$)/g,(_,name)=>romanizePlaceWord(name)+'beon-gil')
+            .replace(/([가-힣]+)(대로|로|길|읍|면|리|구|동)(?=\s|[\d,.]|$)/g,(_,name,suffix)=>
+                romanizePlaceWord(name)+({대로:'-daero',로:'-ro',길:'-gil',읍:'-eup',면:'-myeon',리:'-ri',구:'-gu',동:'-dong'})[suffix])
+            .replace(/([가-힣]+)(공항|호텔|아파트|역)(?=\s|[,.]|$)/g,(_,name,suffix)=>
+                romanizePlaceWord(name)+' '+({공항:'Airport',호텔:'Hotel',아파트:'Apartments',역:'Station'})[suffix])
+            .replace(/[가-힣]+/g,word=>romanizePlaceWord(word))
+            .replace(/(^|[\s,(])([a-z])/g,(_,before,letter)=>before+letter.toUpperCase())
+            .replace(/\s+,/g,',').replace(/[ \t]{2,}/g,' ').trim();
+        return text;
+    }
     function mountChecklist(card, rowNumber) {
         const section=document.createElement('div');
         section.className='space-y-2 mb-3';
@@ -427,10 +486,10 @@
                 }
                 if (name==='departure' || name==='arrival') {
                     const hint=document.createElement('span');hint.className='block text-xs text-dim';
+                    hint.setAttribute('lang','en');
                     const updateHint=()=>{
-                        const value=input.value.replace(/^(?:국제|국내)\s*/, '').trim();
-                        hint.textContent=/[a-z]/i.test(value) && !/^(?:[A-Z][A-Z0-9]|[0-9][A-Z])\d{2,5}$/i.test(value)
-                            ? '영문 장소명 확인' : '';
+                        const english=englishRoutePlace(input.value);
+                        hint.textContent=english && english!==input.value.trim() ? english : '';
                     };
                     updateHint();input.addEventListener('input',updateHint);wrap.appendChild(hint);
                 }
@@ -458,7 +517,7 @@
         };
         document.body.appendChild(overlay);close.focus();
     }
-    const api={splitContact,detectTable,rowBooking,readRows,looksLikeDispatchTable,readAmount,validate,key,freshRows,review,mountClientPicker,mountCompanyPicker,mountClientListSettings,mountCompanyListSettings};
+    const api={splitContact,detectTable,rowBooking,readRows,looksLikeDispatchTable,englishRoutePlace,readAmount,validate,key,freshRows,review,mountClientPicker,mountCompanyPicker,mountClientListSettings,mountCompanyListSettings};
     if(typeof module!=='undefined' && module.exports)module.exports=api;
     else root.LogritBookingImage=api;
 })(typeof window!=='undefined'?window:globalThis);

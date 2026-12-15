@@ -474,3 +474,38 @@ test('photo checklist saves edited and completed items per selected ride only',(
         assert.equal(saved[1].note,'HL');
     } finally {global.document=original;}
 });
+
+test('English route display preserves unit numbers, existing English, flight codes, and blank places',()=>{
+    const e=booking.englishRoutePlace;
+    assert.equal(e('#104-2003, Okpo Elcru Landmark'),'Okpo Elcru Landmark, Building 104, Unit 2003');
+    assert.equal(e('옥포 엘크루 랜드마크 104동 2003호'),'Okpo Elcru Landmark, Building 104, Unit 2003');
+    assert.equal(e('부산역 토요코인 호텔 앞'),'Busan Station Toyoko Inn (Entrance)');
+    assert.equal(e('부산광역시 해운대구 센텀중앙로 55'),'Busan Haeundae-gu Centum Jungang-ro 55');
+    assert.equal(e('국내 KE18238'),'Domestic Terminal KE18238');
+    assert.equal(e('국제 OZ9782'),'International Terminal OZ9782');
+    assert.equal(e('MH 084'),'MH 084');
+    assert.equal(e('the b hotel'),'the b hotel');
+    assert.equal(e('호텔 스테이온'),'Hotel Stay On');
+    assert.equal(e(''),'');
+});
+
+test('photo preview and saved display show English while keeping source route for map and duplicate matching',()=>{
+    const dom=fakeDOM(),original=global.document,app=saveApp();
+    global.document=dom.document;
+    try {
+        const originalRide=row({5:'옥포 엘크루 랜드마크 104동 2003호',6:'김해공항',7:'KE1823'});
+        booking.review([originalRide],app.c.saveImageBookings);
+        const field=dom.nodes.find(n=>n.attributes['aria-label']==='1번째 출발지');
+        assert.equal(field.value,originalRide.departure);
+        assert.ok(dom.nodes.some(n=>n.attributes.lang==='en' && n.textContent.includes('Okpo Elcru Landmark')));
+        dom.nodes.find(n=>n.tag==='form').onsubmit({preventDefault(){}});
+        const stored=app.stored()[1];
+        assert.equal(stored.departure,originalRide.departure);
+        assert.equal(stored.arrival,originalRide.arrival);
+        assert.equal(stored.englishRoute,true);
+        assert.equal(booking.freshRows([originalRide],[stored]).length,0);
+        vm.runInContext(html.slice(html.indexOf('        function displayedRoute('),html.indexOf('        function renderItemCard(')),app.c);
+        assert.equal(app.c.displayedRoute(stored,'departure'),'Okpo Elcru Landmark, Building 104, Unit 2003');
+        assert.equal(app.c.displayedRoute({...stored,englishRoute:false},'departure'),originalRide.departure);
+    } finally {global.document=original;}
+});
