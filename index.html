@@ -84,9 +84,6 @@
         .calendar-photo-row { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
         .calendar-photo-row :is(button, .calendar-photo-preview) { position:relative; width:76px; height:76px; border-radius:10px; overflow:hidden; border:1px solid var(--border-color); }
         .calendar-photo-row img { width:100%; height:100%; object-fit:cover; }
-        .calendar-photo-row.is-compact { flex-wrap:nowrap; gap:2px; margin:3px 2px; }
-        .calendar-photo-row.is-compact :is(button, .calendar-photo-preview) { flex:1; min-width:0; height:32px; border-radius:4px; }
-        .calendar-photo-count { position:absolute; right:1px; bottom:1px; background:#000b; color:white; padding:0 3px; font-size:10px; }
         #memo-photo-list .calendar-photo-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:10px 0; }
         #memo-photo-list .calendar-photo-row button { width:100%; height:160px; background:var(--input-bg); border-radius:12px; }
         #memo-photo-list .calendar-photo-row img { object-fit:contain; }
@@ -450,11 +447,6 @@
                 const owner = photo.recordId && db.find(record => String(record.id) === photo.recordId);
                 return (owner ? owner.date : photo.date) === date;
             });
-        }
-        function renderCalendarPhotos(date, compact = false) {
-            const photos = photosForDate(date), visible = compact ? photos.slice(0, 2) : photos;
-            if (!visible.length) return '';
-            return `<div class="calendar-photo-row ${compact ? 'is-compact' : ''}">${visible.map((photo, i) => `<span class="calendar-photo-preview"><img src="${paymentAttribute(photo.thumbnail)}" alt="${date} 첨부 사진" loading="lazy">${compact && i === visible.length - 1 && photos.length > 2 ? `<span class="calendar-photo-count">+${photos.length - 2}</span>` : ''}</span>`).join('')}</div>`;
         }
         function renderSchedulePhotos(recordId, interactive = true) {
             const photos = calendarPhotoIndex.filter(photo => photo.recordId === String(recordId));
@@ -985,7 +977,6 @@
                     gridHtml += `<div onclick="handleDateTouch('${dStr}');" class="memo-cell ${isT?'is-today':''} ${selectedDate===dStr?'is-selected':''}" >
                         <div class="flex flex-col items-center justify-start shrink-0 w-full min-h-[36px]"><div class="date-num ${dCls}">${d}</div>${holHtml}</div>
                         <div class="flex-1 overflow-hidden mt-0.5" style="padding-left:2.5px;padding-right:2.5px;">${items.map(it => `<div class="memo-strip" style="${it.color ? `background:color-mix(in srgb, ${it.color} 28%, transparent);` : ''}">${getRecordPayment(it) ? (isCardPaymentDone(it) ? '✓ ' : '□ ') : ''}${smartTimeFormat(it.time)} ${paymentAttribute(cleanText(it.supplier, (it.note || '').substring(0,5)))}</div>`).join('')}</div>
-                        ${renderCalendarPhotos(dStr, true)}
                     </div>`;
                     const isWeekEnd = ((start + d) % 7 === 0) || d === last;
                     if (selectedDay && weekIndex === selectedWeek && isWeekEnd) {
