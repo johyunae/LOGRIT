@@ -145,6 +145,15 @@ function fakeDOM() {
     }
     return {nodes,document:{createElement,createTextNode:text=>({text}),getElementById:id=>nodes.find(n=>n.id===id && !n.removed),body:createElement('body')}};
 }
+test('photo review omits the top introduction but retains the source-date hint',()=>{
+    const dom=fakeDOM(),original=global.document;global.document=dom.document;
+    try {
+        booking.review([{...row(),sourceDate:'4-Jan',inferredYear:true}],()=>assert.fail('must wait for registration'));
+        assert.ok(!dom.nodes.some(n=>n.textContent?.includes('등록할 일정을 선택하고')));
+        assert.ok(dom.nodes.some(n=>n.textContent==='원문 날짜: 4-Jan · 연도 확인'));
+        assert.ok(dom.nodes.some(n=>n.textContent==='선택한 1건 등록'));
+    } finally {global.document=original;}
+});
 test('review supports selection, corrections, cancellation and errors before saving',()=>{
     const dom=fakeDOM(),original=global.document;global.document=dom.document;
     try {

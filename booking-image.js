@@ -371,9 +371,6 @@
         const title=document.createElement('h3');title.className='text-xl font-black';title.textContent=`이미지 일정 ${bookings.length}건`;
         const close=document.createElement('button');close.type='button';close.textContent='닫기';close.onclick=()=>overlay.remove();
         heading.append(title,close);panel.appendChild(heading);
-        const help=document.createElement('p');help.className='text-sm text-dim mb-3';
-        help.textContent='등록할 일정을 선택하고 날짜·시간·출발·도착을 확인해 주세요. 연도가 없는 날짜는 기준 날짜와 표의 요일을 확인하며, 연말에 읽은 1·2월은 다음 해로 표시합니다.';
-        panel.appendChild(help);
         const form=document.createElement('form');form.style.cssText='display:flex;flex-direction:column;min-height:0';panel.appendChild(form);
         const list=document.createElement('div');list.style.cssText='overflow-y:auto;min-height:0';form.appendChild(list);
         const editors=bookings.map((booking,index)=>{
