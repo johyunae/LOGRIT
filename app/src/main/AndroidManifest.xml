@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries>
         <package android:name="com.skt.tmap.ku" />
+        <package android:name="com.kakao.talk" />
+        <package android:name="jp.naver.line.android" />
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
     <application
