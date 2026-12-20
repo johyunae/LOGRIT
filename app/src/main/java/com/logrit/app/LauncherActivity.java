@@ -103,7 +103,7 @@ public class LauncherActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setSupportMultipleWindows(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " LOGRIT-Android/" + BuildConfig.VERSION_CODE + " LOGRIT-Contacts" + (BuildConfig.DEBUG ? " LOGRIT-Test" : ""));
+        settings.setUserAgentString(settings.getUserAgentString() + " LOGRIT-Android/" + BuildConfig.VERSION_CODE + " LOGRIT-Contacts LOGRIT-ContactActions" + (BuildConfig.DEBUG ? " LOGRIT-Test" : ""));
         settings.setMediaPlaybackRequiresUserGesture(false);
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -211,6 +211,15 @@ public class LauncherActivity extends Activity {
             @Override
             public boolean onJsPrompt(WebView view, String url, String message,
                     String defaultValue, JsPromptResult result) {
+                if ("LOGRIT_CONTACT_ACTION".equals(message)) {
+                    if (view != webView || !isLogritPage(url) || !isLogritPage(webView.getUrl())) {
+                        result.cancel();
+                        return true;
+                    }
+                    String[] parts = (defaultValue == null ? "" : defaultValue).split(":", 2);
+                    result.confirm(parts.length == 2 ? ContactActions.open(LauncherActivity.this, parts[0], parts[1]) : "invalid");
+                    return true;
+                }
                 if (handleContactPrompt(url, message, defaultValue, result)) return true;
                 if (pickupLocation.handlePrompt(url, message, result)) return true;
                 EditText input = new EditText(LauncherActivity.this);
