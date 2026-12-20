@@ -2404,8 +2404,9 @@
                         </div>
                         <div class="record-input-hint"><textarea id="f-passenger-name" autocomplete="off" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation()" placeholder=" " aria-label="이름 Name" rows="3" class="input-field record-passenger-name leading-relaxed"></textarea><span aria-hidden="true">이름 <b class="hint-english">Name</b></span></div>
                         <div class="flex items-center gap-2" style="position:relative; isolation:isolate;">
-                        <label class="record-input-hint flex-1"><input id="f-contact-phone" placeholder=" " aria-label="연락처 Contact" type="tel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input-field"><span aria-hidden="true">연락처 <b class="hint-english">Contact</b></span></label>
+                        <label class="record-input-hint flex-1 min-w-0"><input id="f-contact-phone" placeholder=" " aria-label="연락처 Contact" type="tel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input-field"><span aria-hidden="true">연락처 <b class="hint-english">Contact</b></span></label>
                             <button type="button" onclick="event.stopPropagation(); window.usePickupContact()" aria-label="휴대폰 연락처 열기 Open Contacts" title="연락처 Contacts" class="shrink-0 p-3 rounded-xl border border-custom"><i data-lucide="phone" aria-hidden="true"></i></button>
+                            ${renderContactShareButton(navigator.userAgent)}
                         </div>
                         <div class="flex items-center gap-2 text-sm" aria-live="polite">
                             <span id="pickup-contact-status"></span>
@@ -2491,6 +2492,85 @@
                 pickupContactKey: document.getElementById('f-pickup-contact')?.value || ''
             };
         }
+
+        function renderContactShareButton(userAgent) {
+            // Do not expose actions on installed app versions without the Android bridge.
+            return String(userAgent || '').includes('LOGRIT-ContactActions') ? `<button type="button" onclick="event.stopPropagation(); window.openRecordContactMenu()" aria-label="연락하기 Contact options" title="연락하기" class="shrink-0 p-3 rounded-xl border border-custom"><i data-lucide="share-2" aria-hidden="true"></i></button>` : '';
+        }
+
+        function contactMenuNumber(value) {
+            const number = String(value || '').trim().replace(/[\s().-]/g, '');
+            return /^\+?[0-9]{3,15}$/.test(number) ? number : '';
+        }
+
+        function contactWhatsAppNumber(number) {
+            const international = /^010[0-9]{8}$/.test(number) ? '82' + number.slice(1)
+                : number.startsWith('+') ? number.slice(1)
+                : number.startsWith('00') ? number.slice(2) : '';
+            return /^[1-9][0-9]{7,14}$/.test(international) ? international : '';
+        }
+
+        window.openRecordContactMenu = () => {
+            const number = contactMenuNumber(document.getElementById('f-contact-phone')?.value);
+            if (!number) { showToast('연락처에 전화번호를 입력해 주세요.'); return; }
+            const native = navigator.userAgent.includes('LOGRIT-ContactActions');
+            const logritAndroid = navigator.userAgent.includes('LOGRIT-Android/');
+            const previous = document.getElementById('record-contact-menu');
+            if (previous) { previous.close(); previous.remove(); }
+            const menu = document.createElement('dialog');
+            menu.id = 'record-contact-menu';
+            menu.className = 'bg-card text-important rounded-2xl p-4 border border-custom';
+            menu.style.cssText = 'width:min(90vw,360px);max-height:80dvh;overflow:auto';
+            menu.setAttribute('aria-labelledby', 'record-contact-title');
+            menu.innerHTML = `<div class="flex items-center justify-between gap-4 mb-3">
+                <h3 id="record-contact-title" class="font-black">연락하기</h3>
+                <button type="button" data-contact-action="close" class="p-2">닫기</button>
+            </div>
+            <p class="text-important text-sm mb-3">연락처: ${number}</p>
+            <div class="grid grid-cols-2 gap-2">${[
+                ['dial','전화'], ['sms','문자'], ['kakao','카카오톡'],
+                ['whatsapp','WhatsApp'], ['line','LINE'], ['copy','번호 복사']
+            ].map(([id,label]) => `<button type="button" data-contact-action="${id}" class="input-field font-bold">${label}</button>`).join('')}</div>
+            <p class="text-dim text-sm mt-3">카카오톡과 LINE은 앱을 연 뒤 상대를 직접 선택해 주세요.</p>
+            ${!native && logritAndroid ? '<p class="text-dim text-sm mt-2">앱 연결은 새 안드로이드 버전에서 지원됩니다.</p>' : ''}<p data-contact-feedback role="status" class="text-sm mt-2"></p>`;
+            const feedback = message => {
+                const target = menu.querySelector('[data-contact-feedback]');
+                if (target) target.textContent = message;
+                else showToast(message);
+            };
+            menu.addEventListener('close', () => menu.remove(), { once: true });
+            menu.addEventListener('click', async event => {
+                const action = event.target.closest('button[data-contact-action]')?.dataset.contactAction;
+                if (!action) return;
+                if (action === 'close') { menu.close(); return; }
+                if (action === 'copy') {
+                    try { await navigator.clipboard.writeText(number); menu.close(); showToast('번호를 복사했어요.'); }
+                    catch { feedback('복사할 수 없어요. 연락처 칸에서 번호를 길게 눌러 복사해 주세요.'); }
+                    return;
+                }
+                if (!['dial','sms','kakao','whatsapp','line'].includes(action)) return;
+                const recipient = action === 'whatsapp' ? contactWhatsAppNumber(number)
+                    : ['kakao','line'].includes(action) ? '' : number;
+                if (action === 'whatsapp' && !recipient) {
+                    feedback('WhatsApp은 국가번호가 필요해요. 해외 번호는 +와 국가번호부터 입력해 주세요.');
+                    return;
+                }
+                if (native) {
+                    const status = prompt('LOGRIT_CONTACT_ACTION', action + ':' + recipient);
+                    if (status === 'ok') menu.close();
+                    else feedback('앱을 열 수 없어요. 설치 여부를 확인해 주세요.');
+                    return;
+                }
+                if (!logritAndroid && ['dial','sms'].includes(action)) {
+                    menu.close();
+                    window.location.href = (action === 'dial' ? 'tel:' : 'sms:') + recipient;
+                    return;
+                }
+                feedback(logritAndroid ? '이 연결은 새 안드로이드 앱 버전이 필요해요.' : '로그릿 안드로이드 앱에서 이용해 주세요.');
+            });
+            document.body.appendChild(menu);
+            menu.showModal();
+        };
 
         function refreshPickupContact() {
             const linked = !!document.getElementById('f-pickup-contact').value;
