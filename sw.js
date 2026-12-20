@@ -1,4 +1,4 @@
-const CACHE_NAME = 'logrit-pwa-v267';
+const CACHE_NAME = 'logrit-pwa-v269';
 const APP_SHELL = [
   '/LOGRIT/',
   '/LOGRIT/index.html',

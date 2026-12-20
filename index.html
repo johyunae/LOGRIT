@@ -687,6 +687,11 @@
         };
         function getHoliday(y, m, d) {
             const mm = String(m).padStart(2, '0'); const dd = String(d).padStart(2, '0'); const dStr = `${y}-${mm}-${dd}`;
+            if (y >= 2026 && m === 5) {
+                if (d === 1) return '노동절';
+                const laborDay = new Date(y, 4, 1).getDay();
+                if ((laborDay === 0 && d === 2) || (laborDay === 6 && d === 3)) return '대체공휴일';
+            }
             if (mm === '01' && dd === '01') return '신정'; if (mm === '03' && dd === '01') return '삼일'; if (mm === '05' && dd === '05') return '어린이날'; if (mm === '06' && dd === '06') return '현충일'; if (mm === '07' && dd === '17') return '제헌'; if (mm === '08' && dd === '15') return '광복'; if (mm === '10' && dd === '03') return '개천'; if (mm === '10' && dd === '09') return '한글날'; if (mm === '12' && dd === '25') return '성탄';
             const f = Math.floor, G = y % 19, C = f(y / 100); const H = (C - f(C / 4) - f((8 * C + 13) / 25) + 19 * G + 15) % 30; const I = H - f(H / 28) * (1 - f(29 / (H + 1)) * f((21 - G) / 11)); const J = (y + f(y / 4) + I + 2 - C + f(C / 4)) % 7; const L = I - J, eMonth = 3 + f((L + 40) / 44), eDay = L + 28 - 31 * f(eMonth / 4);
             if (m === eMonth && d === eDay) return '부활';
