@@ -24,7 +24,7 @@ function options({phone='010-1234-5678', ua='LOGRIT-Android/15 LOGRIT-ContactAct
         prompt:(...args)=>(prompts.push(args),'ok'),showToast:x=>toasts.push(x)};
     vm.createContext(context);
     vm.runInContext('window=globalThis; window.location={href:""};'+html.slice(
-        html.indexOf('        function contactMenuNumber('),html.indexOf('        function refreshPickupContact(')),context);
+        html.indexOf('        function renderContactShareButton('),html.indexOf('        function refreshPickupContact(')),context);
     context.openRecordContactMenu();
     return {context,dialog,prompts,copied,toasts,click:action=>dialog.clickHandler({target:{closest:()=>({dataset:{contactAction:action}})}})};
 }
@@ -60,4 +60,10 @@ test('malformed numbers are rejected; older Android avoids the unsupported bridg
     await old.click('copy'); assert.deepEqual(old.copied,['01012345678']);
     const browser=options({ua:'Chrome'});
     await browser.click('sms');assert.equal(browser.context.location.href,'sms:01012345678');
+});
+
+test('older Play Store versions do not show a share button they cannot use', () => {
+    const { context } = options();
+    assert.equal(context.renderContactShareButton('LOGRIT-Android/14 LOGRIT-Contacts'), '');
+    assert.match(context.renderContactShareButton('LOGRIT-Android/99 LOGRIT-ContactActions'), /data-lucide="share-2"/);
 });

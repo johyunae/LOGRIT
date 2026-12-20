@@ -2406,7 +2406,7 @@
                         <div class="flex items-center gap-2" style="position:relative; isolation:isolate;">
                         <label class="record-input-hint flex-1 min-w-0"><input id="f-contact-phone" placeholder=" " aria-label="연락처 Contact" type="tel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="input-field"><span aria-hidden="true">연락처 <b class="hint-english">Contact</b></span></label>
                             <button type="button" onclick="event.stopPropagation(); window.usePickupContact()" aria-label="휴대폰 연락처 열기 Open Contacts" title="연락처 Contacts" class="shrink-0 p-3 rounded-xl border border-custom"><i data-lucide="phone" aria-hidden="true"></i></button>
-                            <button type="button" onclick="event.stopPropagation(); window.openRecordContactMenu()" aria-label="연락하기 Contact options" title="연락하기" class="shrink-0 p-3 rounded-xl border border-custom"><i data-lucide="share-2" aria-hidden="true"></i></button>
+                            ${renderContactShareButton(navigator.userAgent)}
                         </div>
                         <div class="flex items-center gap-2 text-sm" aria-live="polite">
                             <span id="pickup-contact-status"></span>
@@ -2491,6 +2491,11 @@
                 pickupCompany: document.getElementById('f-pickup-company')?.value.trim() || '',
                 pickupContactKey: document.getElementById('f-pickup-contact')?.value || ''
             };
+        }
+
+        function renderContactShareButton(userAgent) {
+            // Do not expose actions on installed app versions without the Android bridge.
+            return String(userAgent || '').includes('LOGRIT-ContactActions') ? `<button type="button" onclick="event.stopPropagation(); window.openRecordContactMenu()" aria-label="연락하기 Contact options" title="연락하기" class="shrink-0 p-3 rounded-xl border border-custom"><i data-lucide="share-2" aria-hidden="true"></i></button>` : '';
         }
 
         function contactMenuNumber(value) {
